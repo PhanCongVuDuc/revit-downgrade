@@ -14,7 +14,7 @@
       "help": "Downgrading Revit files is hard and takes a lot of real data to get right. Every failed file kept here helps me fix bugs and keep improving the tool."
     },
     "pageTitle": "Downgrade Revit Files Online (2027 → 2022), Free {'|'} Revit Downgrade",
-    "description": "Free online Revit downgrade: open a Revit 2027 to 2023 file (.rvt, .rfa, .rte, .rft) in an older Revit, down to 2022. Nothing to install.",
+    "description": "Free online Revit downgrade: convert a Revit 2023 to 2027 file (.rvt, .rfa, .rte, .rft) to any older version, down to Revit 2022. Nothing to install.",
     "pairPage": {
       "title": "Downgrade Revit {from} to Revit {to}",
       "pageTitle": "Downgrade Revit {from} to {to} Online, Free {'|'} Revit Downgrade",

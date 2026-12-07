@@ -2,8 +2,8 @@
   "legal": {
     "updated": "आखिरी update: {date}",
     "privacy": {
-      "title": "Privacy policy",
-      "pageTitle": "Privacy Policy {'|'} Revit Downgrade",
+      "title": "गोपनीयता नीति",
+      "pageTitle": "गोपनीयता नीति {'|'} Revit Downgrade",
       "description": "Revit Downgrade आपकी Revit files और data के साथ क्या करता है: क्या रखा जाता है, कितने समय तक, और उसे कौन देख सकता है।",
       "sections": [
         {

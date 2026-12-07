@@ -62,6 +62,7 @@
       },
       "openInOlder": {
         "title": "नई Revit file को Revit के पुराने version में कैसे खोलें",
+        "pageTitle": "नई Revit file पुराने Revit में खोलें (2022 से 2027) {'|'} Revit Downgrade",
         "description": "Step by step: Revit 2027, 2026, 2025, 2024 या 2023 की file को मुफ़्त में downgrade करें ताकि वह पुराने Revit में खुले, Revit 2022 तक।",
         "sections": [
           {
@@ -102,6 +103,7 @@
       },
       "compatibility": {
         "title": "Revit version compatibility: कौन सा Revit कौन सी file खोलता है",
+        "pageTitle": "Revit version compatibility chart, 2022 से 2027 {'|'} Revit Downgrade",
         "description": "Revit अपने version और उससे पुराने versions की files खोलता है, नए की कभी नहीं। Revit 2022 से 2027 के लिए quick reference।",
         "sections": [
           {

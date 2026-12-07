@@ -58,6 +58,7 @@
       },
       "openInOlder": {
         "title": "Cách mở file Revit bản mới bằng Revit bản cũ",
+        "pageTitle": "Mở file Revit bản mới bằng Revit cũ (2022 đến 2027) {'|'} Revit Downgrade",
         "description": "Từng bước hạ file Revit 2027, 2026, 2025, 2024 hoặc 2023 để mở bằng Revit bản cũ, xuống tới Revit 2022, miễn phí.",
         "sections": [
           {
@@ -98,6 +99,7 @@
       },
       "compatibility": {
         "title": "Tương thích phiên bản Revit: Revit nào mở được file nào",
+        "pageTitle": "Bảng tương thích phiên bản Revit 2022 đến 2027 {'|'} Revit Downgrade",
         "description": "Revit mở được file của bản mình và bản cũ hơn, không bao giờ mở được bản mới hơn. Tra nhanh cho Revit 2022 đến 2027.",
         "sections": [
           {

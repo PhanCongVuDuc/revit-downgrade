@@ -62,7 +62,8 @@
       },
       "openInOlder": {
         "title": "How to open a newer Revit file in an older version of Revit",
-        "description": "Step by step: downgrade a Revit 2027, 2026, 2025, 2024 or 2023 file so it opens in an older Revit, down to Revit 2022, for free.",
+        "pageTitle": "Open a Newer Revit File in an Older Revit (2022 to 2027) {'|'} Revit Downgrade",
+        "description": "Revit 2024 says the file was saved in a newer version? Convert it in your browser so it opens in your Revit, down to 2022. Free, no install, step by step.",
         "sections": [
           {
             "heading": "Before you start",
@@ -102,7 +103,8 @@
       },
       "compatibility": {
         "title": "Revit version compatibility: which Revit opens which file",
-        "description": "Revit opens files from its own version and older ones, never newer. A quick reference for Revit 2022 to 2027.",
+        "pageTitle": "Revit Version Compatibility Chart, 2022 to 2027 {'|'} Revit Downgrade",
+        "description": "Which Revit opens which file: a chart for Revit 2022 to 2027. Revit opens its own and older files, never newer ones, and what to do when it refuses.",
         "sections": [
           {
             "heading": "The rule",

@@ -57,7 +57,14 @@ test('sitemap_lists_every_page_with_its_date', async ({ request }) => {
   expect(xml.match(/<url>/g)).toHaveLength(100);
   expect(xml).toContain('<loc>https://revitdowngrade.com/vi/guides</loc>');
   expect(xml).toContain('<loc>https://revitdowngrade.com/revit-2023-to-2022</loc><lastmod>');
-  for (const file of ['/robots.txt', '/llms.txt', '/favicon.svg', '/favicon.ico', '/og-image.png']) {
+  for (const file of [
+    '/robots.txt',
+    '/llms.txt',
+    '/favicon.svg',
+    '/favicon.ico',
+    '/og-image.png',
+    '/6930ebed06c82435a1ed5a06d42f231f.txt',
+  ]) {
     expect((await request.get(file)).status(), file).toBe(200);
   }
 });

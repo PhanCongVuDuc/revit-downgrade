@@ -14,7 +14,8 @@
     "lint": "eslint .",
     "format": "prettier --write src/ e2e/ *.ts *.json *.html",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "indexnow": "node build/indexnow.ts"
   },
   "dependencies": {
     "@vueuse/core": "14.4.0",

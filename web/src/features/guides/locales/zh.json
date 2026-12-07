@@ -58,6 +58,7 @@
       },
       "openInOlder": {
         "title": "如何在低版本 Revit 中打开高版本文件",
+        "pageTitle": "在低版本 Revit 中打开高版本文件（2022–2027）{'|'} Revit Downgrade",
         "description": "分步说明：免费给 Revit 2027、2026、2025、2024 或 2023 文件降版本，高版本转低版本，最低到 Revit 2022。",
         "sections": [
           {
@@ -98,6 +99,7 @@
       },
       "compatibility": {
         "title": "Revit 版本兼容性：哪个 Revit 能打开哪个文件",
+        "pageTitle": "Revit 版本兼容性对照表（2022–2027）{'|'} Revit Downgrade",
         "description": "Revit 能打开本版本和更早版本的文件，绝不能打开更高版本的文件。Revit 2022 至 2027 速查。",
         "sections": [
           {

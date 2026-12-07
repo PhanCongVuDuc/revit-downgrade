@@ -95,7 +95,7 @@ describe('router', () => {
     const row = screen.getByRole('row', { name: /^Revit 2023 / });
     expect(row).toHaveTextContent('Revit 2023 and earlier');
     expect(row).toHaveTextContent('Revit 2024 to 2027');
-    expect(document.title).toBe('Revit version compatibility: which Revit opens which file | Revit Downgrade');
+    expect(document.title).toBe('Revit Version Compatibility Chart, 2022 to 2027 | Revit Downgrade');
     expect(currentHeadMeta().canonical).toBe('https://revitdowngrade.com/guides/revit-version-compatibility');
     const jsonLd = currentHeadMeta().jsonLd.join(' ');
     expect(jsonLd).toContain('"@type":"Article"');

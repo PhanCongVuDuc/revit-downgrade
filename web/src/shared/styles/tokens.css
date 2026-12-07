@@ -6,9 +6,10 @@
   --color-text: #1b1f27;
   --color-text-muted: #5a6270;
   --color-border: #d6d9df;
-  --color-primary: #2f6fdf;
+  /* #2a64c9 keeps links at 4.5:1 or more on every light background (bg, surface, primary-soft). */
+  --color-primary: #2a64c9;
   --color-primary-text: #ffffff;
-  --color-focus: #2f6fdf;
+  --color-focus: #2a64c9;
   --color-primary-soft: #e7effd;
   --color-ok: #1a7f4b;
   --color-danger: #b3261e;

@@ -73,7 +73,10 @@ usePageMeta(() => {
   const description = t(`guides.articles.${g.key}.description`);
   const path = lp(guidePath(g));
   return {
-    title: `${title} | ${SITE_NAME}`,
+    // A guide may give search results a shorter, more specific title than its heading.
+    title: i18n.te(`guides.articles.${g.key}.pageTitle`)
+      ? t(`guides.articles.${g.key}.pageTitle`)
+      : `${title} | ${SITE_NAME}`,
     description,
     path,
     article: { published: g.published, modified: g.updated },
