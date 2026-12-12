@@ -156,10 +156,10 @@ ul {
   min-width: 10rem;
   margin: 0;
   padding: var(--space-1);
-  background: var(--color-surface);
+  background: var(--sn-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--sn-shadow-overlay);
   list-style: none;
 }
 
@@ -193,7 +193,7 @@ li button:hover {
 .is-on::after {
   margin-left: auto;
   padding-left: var(--space-3);
-  color: var(--color-primary);
+  color: var(--color-link);
   content: '✓';
 }
 </style>

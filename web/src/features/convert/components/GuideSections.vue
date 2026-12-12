@@ -80,7 +80,7 @@ li span:last-child {
   height: 2.25rem;
   border-radius: 50%;
   background: var(--color-primary-soft);
-  color: var(--color-primary);
+  color: var(--color-link);
   font-weight: 700;
 }
 </style>

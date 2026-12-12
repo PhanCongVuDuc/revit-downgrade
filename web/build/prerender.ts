@@ -86,7 +86,7 @@ export function pageHtml(template: string, page: RenderedPage): string {
   const language = languageOf(meta.path);
   let html = template;
   if (language) {
-    html = replaceOnce(html, /<html lang="en">/, `<html lang="${language.code}">`);
+    html = replaceOnce(html, /<html lang="en"(?=[\s>])/, `<html lang="${language.code}"`);
     html = replaceOnce(
       html,
       /<meta property="og:locale" content="en_US" \/>/,

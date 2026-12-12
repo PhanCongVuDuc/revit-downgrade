@@ -1,54 +1,69 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ variant?: 'primary' | 'ghost' | 'link'; block?: boolean }>(), {
-  variant: 'primary',
-  block: false,
-});
+import { SnButton } from '@sonny/ui';
+
+withDefaults(
+  defineProps<{
+    variant?: 'primary' | 'ghost' | 'link';
+    block?: boolean;
+    disabled?: boolean;
+    type?: 'button' | 'submit' | 'reset';
+  }>(),
+  {
+    variant: 'primary',
+    block: false,
+    disabled: false,
+    type: 'button',
+  },
+);
 </script>
 
 <template>
-  <button type="button" class="base-button" :class="[`is-${variant}`, { 'is-block': block }]">
+  <button
+    v-if="variant === 'link'"
+    :type="type"
+    :disabled="disabled"
+    class="base-button is-link"
+    :class="{ 'is-block': block }"
+  >
     <slot />
   </button>
+  <SnButton
+    v-else
+    :variant="variant === 'primary' ? 'primary' : 'secondary'"
+    size="lg"
+    :type="type"
+    :disabled="disabled"
+    :class="['base-button', { 'is-block': block }]"
+  >
+    <slot />
+  </SnButton>
 </template>
 
 <style scoped>
-.base-button {
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  padding: var(--space-3) var(--space-4);
-  min-height: 2.5rem;
-}
-
-.is-primary {
-  background: var(--color-primary);
-  color: var(--color-primary-text);
-}
-
-.is-ghost {
-  background: transparent;
-  color: var(--color-primary);
-  border-color: var(--color-primary);
-}
-
 .is-link {
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
   background: none;
-  color: var(--color-primary);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--color-link);
   padding: 0;
   min-height: 0;
-  font-weight: 500;
   text-decoration: underline;
 }
 
+.is-link:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .is-block {
-  display: block;
+  display: flex;
   width: 100%;
 }
 
-.base-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.is-link.is-block {
+  display: block;
 }
 </style>

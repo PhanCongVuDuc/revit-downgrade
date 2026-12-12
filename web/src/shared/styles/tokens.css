@@ -1,46 +1,68 @@
 :root {
   color-scheme: light dark;
 
-  --color-bg: #f6f7fb;
-  --color-surface: #f5f6f8;
-  --color-text: #1b1f27;
-  --color-text-muted: #5a6270;
-  --color-border: #d6d9df;
-  /* #2a64c9 keeps links at 4.5:1 or more on every light background (bg, surface, primary-soft). */
-  --color-primary: #2a64c9;
-  --color-primary-text: #ffffff;
-  --color-focus: #2a64c9;
-  --color-primary-soft: #e7effd;
-  --color-ok: #1a7f4b;
-  --color-danger: #b3261e;
-  --color-card: #ffffff;
-  --shadow-card: 0 10px 40px rgb(27 33 48 / 10%);
+  --color-bg: var(--sn-canvas);
+  --color-surface: var(--sn-recessed);
+  --color-card: var(--sn-base);
+  --color-text: var(--sn-text-default);
+  --color-text-muted: var(--sn-text-muted);
+  --color-border: var(--sn-hairline);
+  --color-primary: var(--sn-brand);
+  --color-primary-text: var(--sn-brand-fg);
+  /* #1464cc (Light) and #6aa8ff (Dark) keep text links at WCAG AA >= 4.5:1 on every surface. */
+  --color-link: var(--sn-text-link);
+  --color-focus: var(--sn-focus-ring);
+  --color-primary-soft: var(--sn-brand-soft);
+  --color-ok: var(--sn-success);
+  --color-danger: var(--sn-danger);
+  --shadow-card: var(--sn-shadow-sm);
 
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: var(--sn-font-sans);
+  --font-mono: var(--sn-font-mono);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-6: 1.5rem;
-  --radius: 0.5rem;
+  --radius: var(--sn-radius-md);
 }
 
+/* Fallback for prerendered HTML before client JS sets data-mode from prefers-color-scheme. */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #14171c;
-    --color-surface: #1d2127;
-    --color-text: #e8eaee;
-    --color-text-muted: #a2a9b5;
-    --color-border: #343a44;
-    --color-primary: #6b9cf0;
-    --color-primary-text: #0d1117;
-    --color-focus: #8db3f5;
-    --color-primary-soft: #232b3b;
-    --color-ok: #4cc38a;
-    --color-danger: #f2837b;
-    --color-card: #1d2127;
-    --shadow-card: 0 10px 40px rgb(0 0 0 / 40%);
+  :root:not([data-mode='light']) {
+    color-scheme: dark;
+
+    --sn-canvas: #0d0f12;
+    --sn-base: #14171c;
+    --sn-elevated: #1c2028;
+    --sn-recessed: #101216;
+    --sn-tint: #212630;
+    --sn-contrast: #f3f4f6;
+
+    --sn-hairline: #252a34;
+    --sn-line: #343b49;
+    --sn-line-strong: #4f586b;
+    --sn-focus-ring: #5ca0ff;
+
+    --sn-text-default: #f3f4f6;
+    --sn-text-subtle: #b3bac7;
+    --sn-text-muted: #8b94a6;
+    --sn-text-inverted: #0d0f12;
+    --sn-text-link: #6aa8ff;
+
+    --sn-brand: #4d94ff;
+    --sn-brand-hover: #6aa8ff;
+    --sn-brand-active: #3b82f6;
+    --sn-brand-soft: #15253d;
+    --sn-brand-fg: #0d0f12;
+
+    --sn-success: #4ade80;
+    --sn-danger: #f87171;
+    --sn-danger-hover: #fca5a5;
+    --sn-danger-fg: #0d0f12;
+
+    --sn-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --sn-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
   }
 }
