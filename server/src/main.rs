@@ -1,6 +1,7 @@
 use revit_downgrade_server::cleanup::{spawn_cleanup, wipe_jobs_dir};
 use revit_downgrade_server::clock::{Clock, SystemClock};
 use revit_downgrade_server::config::Config;
+use revit_downgrade_server::desktop_reports::DesktopReportStore;
 use revit_downgrade_server::engine::Engine;
 use revit_downgrade_server::errors::ErrorLog;
 use revit_downgrade_server::jobs::JobStore;
@@ -51,6 +52,9 @@ async fn run() -> anyhow::Result<()> {
         JobStore::new(config.data.clone(), clock.clone()).with_disk_budget(config.disk_budget),
     );
     let reports = Arc::new(Reports::new(config.data.join("reports")));
+    let desktop_reports = Arc::new(DesktopReportStore::new(
+        config.data.join("desktop-reports-staging"),
+    ));
     // Outside the jobs and reports directories too: it outlives both.
     let errors = Arc::new(ErrorLog::new(config.data.join("errors")));
     let engine_version = Arc::new(engine.version().await);
@@ -66,6 +70,7 @@ async fn run() -> anyhow::Result<()> {
     spawn_cleanup(
         store.clone(),
         reports.clone(),
+        desktop_reports.clone(),
         stats.clone(),
         errors.clone(),
         clock.clone(),
@@ -79,6 +84,7 @@ async fn run() -> anyhow::Result<()> {
         pairs: Arc::new(pairs),
         clock,
         reports,
+        desktop_reports,
         stats,
         errors,
         engine_version,

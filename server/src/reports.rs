@@ -44,6 +44,31 @@ pub const REPORT_FAILED: &str = "failed";
 /// `report_type` of a converted file that does not open in Revit.
 pub const REPORT_DOES_NOT_OPEN: &str = "does_not_open";
 
+const DELETE_TOKEN_HASH_FILE: &str = "delete_token.sha256";
+
+/// Metadata for a report committed from the desktop application.
+pub struct DesktopReportInput<'a> {
+    pub report_type: &'a str,
+    pub engine_version: &'a str,
+    pub kind_ext: &'a str,
+    pub year: Option<u16>,
+    pub target: Option<u16>,
+    pub error_kind: Option<&'a str>,
+    pub note: Option<&'a str>,
+    pub input_path: &'a Path,
+    pub output_path: Option<&'a Path>,
+    pub log_path: Option<&'a Path>,
+    pub delete_token_sha256: &'a str,
+}
+
+/// Result of attempting to delete a desktop report with a bearer delete token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeleteByTokenOutcome {
+    Deleted,
+    NotFound,
+    Forbidden,
+}
+
 /// `meta.json`. `kind` is the file extension, never the report type. Fields a report type does
 /// not use are left out.
 #[derive(Serialize, Deserialize)]
@@ -214,6 +239,89 @@ impl Reports {
         result.map(|()| code)
     }
 
+    /// Commits a staged desktop report (`failed` or `does_not_open`) into the shared reports
+    /// directory, storing `meta.json` (with no original file name or IP) and `delete_token.sha256`.
+    pub fn commit_desktop_report(
+        &self,
+        spec: &DesktopReportInput<'_>,
+        now: DateTime<Utc>,
+    ) -> io::Result<String> {
+        fs::create_dir_all(&self.dir)?;
+        let (code, dir) = self.new_dir()?;
+        let ext = spec.kind_ext;
+        let result = (|| {
+            let size = fs::metadata(spec.input_path)?.len();
+            move_file(spec.input_path, &dir.join(format!("input.{ext}")))?;
+            if let Some(out) = spec.output_path
+                && out.is_file()
+            {
+                move_file(out, &dir.join(format!("output.{ext}")))?;
+            }
+            if let Some(log) = spec.log_path
+                && log.is_file()
+            {
+                move_file(log, &dir.join("log.jsonl"))?;
+            }
+            let is_dno = spec.report_type == REPORT_DOES_NOT_OPEN;
+            let ts = rfc3339(now);
+            let meta = Meta {
+                report_type: Some(spec.report_type.to_string()),
+                engine_version: spec.engine_version.to_string(),
+                error_kind: if is_dno {
+                    None
+                } else {
+                    spec.error_kind.map(str::to_string)
+                },
+                failed_at: if is_dno { None } else { Some(ts.clone()) },
+                kind: ext.to_string(),
+                size,
+                year: spec.year,
+                target: spec.target,
+                done_at: None,
+                reported_at: if is_dno { Some(ts) } else { None },
+                note: spec.note.map(str::to_string),
+                confirmed_opens_in_revit: false,
+            };
+            write_meta(&dir, &meta)?;
+            fs::write(dir.join(DELETE_TOKEN_HASH_FILE), spec.delete_token_sha256)
+        })();
+        if result.is_err() {
+            let _ = fs::remove_dir_all(&dir);
+        }
+        result.map(|()| code)
+    }
+
+    /// Verifies the SHA-256 hash of `delete_token` in constant time and removes the report on match.
+    pub fn remove_with_delete_token(
+        &self,
+        code: &str,
+        provided_sha256_hex: &str,
+    ) -> io::Result<DeleteByTokenOutcome> {
+        if code.is_empty()
+            || code.contains('/')
+            || code.contains('\\')
+            || code.contains("..")
+        {
+            return Ok(DeleteByTokenOutcome::NotFound);
+        }
+        let dir = self.dir.join(code);
+        if !dir.is_dir() {
+            return Ok(DeleteByTokenOutcome::NotFound);
+        }
+        let stored = match fs::read_to_string(dir.join(DELETE_TOKEN_HASH_FILE)) {
+            Ok(s) => s,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Ok(DeleteByTokenOutcome::Forbidden);
+            }
+            Err(e) => return Err(e),
+        };
+        if !constant_time_eq(stored.trim().as_bytes(), provided_sha256_hex.as_bytes()) {
+            return Ok(DeleteByTokenOutcome::Forbidden);
+        }
+        self.remove(code)?;
+        Ok(DeleteByTokenOutcome::Deleted)
+    }
+
     /// Picks an unused code and creates its directory.
     fn new_dir(&self) -> io::Result<(String, PathBuf)> {
         for _ in 0..100 {
@@ -371,6 +479,17 @@ fn copy_if_present(from: &Path, to: &Path) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e),
     }
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 /// Renames, or copies and deletes when the two paths are on different devices.

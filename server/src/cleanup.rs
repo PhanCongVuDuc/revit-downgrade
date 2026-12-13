@@ -1,6 +1,7 @@
 //! Retention: periodic removal of expired jobs, abandoned uploads and old reports.
 
 use crate::clock::Clock;
+use crate::desktop_reports::DesktopReportStore;
 use crate::errors::ErrorLog;
 use crate::jobs::JobStore;
 use crate::model::JobState;
@@ -95,6 +96,7 @@ fn remove_path(path: &Path) {
 pub fn spawn_cleanup(
     store: Arc<JobStore>,
     reports: Arc<Reports>,
+    desktop_reports: Arc<DesktopReportStore>,
     stats: Arc<Stats>,
     errors: Arc<ErrorLog>,
     clock: Arc<dyn Clock>,
@@ -104,16 +106,20 @@ pub fn spawn_cleanup(
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            let (store, reports, stats, errors, now) = (
+            let (store, reports, desktop_reports, stats, errors, now) = (
                 store.clone(),
                 reports.clone(),
+                desktop_reports.clone(),
                 stats.clone(),
                 errors.clone(),
                 clock.now(),
             );
-            if tokio::task::spawn_blocking(move || sweep(&store, &reports, &stats, &errors, now))
-                .await
-                .is_err()
+            if tokio::task::spawn_blocking(move || {
+                sweep(&store, &reports, &stats, &errors, now);
+                desktop_reports.prune_stale(now);
+            })
+            .await
+            .is_err()
             {
                 tracing::error!("retention sweep panicked");
             }

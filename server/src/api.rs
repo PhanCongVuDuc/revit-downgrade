@@ -45,6 +45,7 @@ pub fn routes() -> Router<AppState> {
             "/api/jobs/{id}/open-report/finish",
             post(open_report_finish),
         )
+        .merge(crate::desktop_reports::routes())
         .route("/api", any(api_not_found))
         .route("/api/{*rest}", any(api_not_found))
 }

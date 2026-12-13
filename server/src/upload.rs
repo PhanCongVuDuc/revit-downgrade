@@ -424,6 +424,9 @@ mod tests {
             pairs: Arc::new(vec![(2026, 2024)]),
             clock,
             reports: Arc::new(crate::reports::Reports::new(dir.path().join("reports"))),
+            desktop_reports: Arc::new(crate::desktop_reports::DesktopReportStore::new(
+                dir.path().join("desktop-reports-staging"),
+            )),
             errors: Arc::new(crate::errors::ErrorLog::new(dir.path().join("errors"))),
             stats: Arc::new(crate::stats::Stats::open(
                 dir.path().join("stats"),

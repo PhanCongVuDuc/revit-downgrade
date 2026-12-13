@@ -113,6 +113,11 @@ pub fn test_state(
         reports: Arc::new(revit_downgrade_server::reports::Reports::new(
             data_dir.join("reports"),
         )),
+        desktop_reports: Arc::new(
+            revit_downgrade_server::desktop_reports::DesktopReportStore::new(
+                data_dir.join("desktop-reports-staging"),
+            ),
+        ),
         stats,
         errors: Arc::new(revit_downgrade_server::errors::ErrorLog::new(
             data_dir.join("errors"),
