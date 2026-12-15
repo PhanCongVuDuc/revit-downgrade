@@ -156,10 +156,10 @@ ul {
   min-width: 10rem;
   margin: 0;
   padding: var(--space-1);
-  background: var(--sn-elevated);
+  background: var(--color-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
-  box-shadow: var(--sn-shadow-overlay);
+  box-shadow: var(--shadow-overlay);
   list-style: none;
 }
 

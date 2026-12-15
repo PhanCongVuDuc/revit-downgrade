@@ -307,7 +307,7 @@ h1 {
 .card {
   width: min(27.5rem, 100%);
   background: var(--color-card);
-  border: 1px solid var(--sn-hairline);
+  border: 1px solid var(--color-border);
   border-radius: 1.125rem;
   box-shadow: var(--shadow-card);
   padding: var(--space-6);

@@ -1,31 +1,83 @@
-:root {
-  color-scheme: light dark;
+:root,
+[data-mode='light'] {
+  color-scheme: light;
 
-  --color-bg: var(--sn-canvas);
-  --color-surface: var(--sn-recessed);
-  --color-card: var(--sn-base);
-  --color-text: var(--sn-text-default);
-  --color-text-muted: var(--sn-text-muted);
-  --color-border: var(--sn-hairline);
-  --color-primary: var(--sn-brand);
-  --color-primary-text: var(--sn-brand-fg);
-  /* #1464cc (Light) and #6aa8ff (Dark) keep text links at WCAG AA >= 4.5:1 on every surface. */
-  --color-link: var(--sn-text-link);
-  --color-focus: var(--sn-focus-ring);
-  --color-primary-soft: var(--sn-brand-soft);
-  --color-ok: var(--sn-success);
-  --color-danger: var(--sn-danger);
-  --shadow-card: var(--sn-shadow-sm);
+  /* Surface hierarchy */
+  --color-bg: #f7f7f8;
+  --color-surface: #f1f2f4;
+  --color-card: #ffffff;
+  --color-elevated: #ffffff;
+  --color-surface-hover: #eceef2;
 
-  --font-sans: var(--sn-font-sans);
-  --font-mono: var(--sn-font-mono);
+  /* Text colors (WCAG AA >= 4.5:1 across bg, surface, and card) */
+  --color-text: #111318;
+  --color-text-muted: #636b78;
+
+  /* Borders (control border >= 3:1 against card and surface) */
+  --color-border: #e2e4e9;
+  --color-border-control: #767f8f;
+
+  /* Primary actions (#ffffff on #1565d8 = 5.14:1 >= 4.5:1 WCAG AA) */
+  --color-primary: #1565d8;
+  --color-primary-hover: #1254b5;
+  --color-primary-active: #0f4494;
+  --color-primary-text: #ffffff;
+  --color-primary-soft: #eff6ff;
+
+  /* Links, focus, and semantic status */
+  --color-link: #1464cc;
+  --color-focus: #1877f2;
+  --color-ok: #0d7a43;
+  --color-danger: #c62828;
+
+  /* Elevation shadows */
+  --shadow-card: 0 1px 2px rgba(17, 19, 24, 0.05);
+  --shadow-overlay: 0 12px 32px rgba(17, 19, 24, 0.14), 0 2px 6px rgba(17, 19, 24, 0.06);
+
+  /* Typography, radius, and spacing scale */
+  --font-sans: 'Inter', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', ui-monospace, monospace;
+
+  --radius: 6px;
+  --radius-sm: 4px;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-5: 1.25rem;
   --space-6: 1.5rem;
-  --radius: var(--sn-radius-md);
+}
+
+[data-mode='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #0d0f12;
+  --color-surface: #101216;
+  --color-card: #14171c;
+  --color-elevated: #1c2028;
+  --color-surface-hover: #212630;
+
+  --color-text: #f3f4f6;
+  --color-text-muted: #8b94a6;
+
+  --color-border: #252a34;
+  --color-border-control: #6e788c;
+
+  /* #0d0f12 on #4d94ff = 6.85:1 >= 4.5:1 WCAG AA */
+  --color-primary: #4d94ff;
+  --color-primary-hover: #6aa8ff;
+  --color-primary-active: #3b82f6;
+  --color-primary-text: #0d0f12;
+  --color-primary-soft: #15253d;
+
+  --color-link: #6aa8ff;
+  --color-focus: #5ca0ff;
+  --color-ok: #4ade80;
+  --color-danger: #f87171;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 /* Fallback for prerendered HTML before client JS sets data-mode from prefers-color-scheme. */
@@ -33,36 +85,30 @@
   :root:not([data-mode='light']) {
     color-scheme: dark;
 
-    --sn-canvas: #0d0f12;
-    --sn-base: #14171c;
-    --sn-elevated: #1c2028;
-    --sn-recessed: #101216;
-    --sn-tint: #212630;
-    --sn-contrast: #f3f4f6;
+    --color-bg: #0d0f12;
+    --color-surface: #101216;
+    --color-card: #14171c;
+    --color-elevated: #1c2028;
+    --color-surface-hover: #212630;
 
-    --sn-hairline: #252a34;
-    --sn-line: #343b49;
-    --sn-line-strong: #4f586b;
-    --sn-focus-ring: #5ca0ff;
+    --color-text: #f3f4f6;
+    --color-text-muted: #8b94a6;
 
-    --sn-text-default: #f3f4f6;
-    --sn-text-subtle: #b3bac7;
-    --sn-text-muted: #8b94a6;
-    --sn-text-inverted: #0d0f12;
-    --sn-text-link: #6aa8ff;
+    --color-border: #252a34;
+    --color-border-control: #6e788c;
 
-    --sn-brand: #4d94ff;
-    --sn-brand-hover: #6aa8ff;
-    --sn-brand-active: #3b82f6;
-    --sn-brand-soft: #15253d;
-    --sn-brand-fg: #0d0f12;
+    --color-primary: #4d94ff;
+    --color-primary-hover: #6aa8ff;
+    --color-primary-active: #3b82f6;
+    --color-primary-text: #0d0f12;
+    --color-primary-soft: #15253d;
 
-    --sn-success: #4ade80;
-    --sn-danger: #f87171;
-    --sn-danger-hover: #fca5a5;
-    --sn-danger-fg: #0d0f12;
+    --color-link: #6aa8ff;
+    --color-focus: #5ca0ff;
+    --color-ok: #4ade80;
+    --color-danger: #f87171;
 
-    --sn-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
-    --sn-shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
   }
 }

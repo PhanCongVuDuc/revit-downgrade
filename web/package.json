@@ -18,10 +18,8 @@
     "indexnow": "node build/indexnow.ts"
   },
   "dependencies": {
-    "@sonny/ui": "github:PhanCongVuDuc/Sonny.UI#a5d16d4a886f3b668f4d72f0cc9b32e8fe293e55",
     "@vueuse/core": "14.4.0",
     "pinia": "4.0.3",
-    "reka-ui": "2.11.0",
     "tus-js-client": "4.3.1",
     "vue": "3.5.43",
     "vue-i18n": "11.4.14",

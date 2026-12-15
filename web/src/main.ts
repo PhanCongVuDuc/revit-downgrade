@@ -1,10 +1,9 @@
-import '@sonny/ui/tokens.css';
 import '@/shared/styles/tokens.css';
 import '@/shared/styles/base.css';
 
 import { createRevitDowngradeApp } from '@/app/createApp';
 
-// Keep data-mode in sync with system preference so @sonny/ui tokens switch cleanly between light and dark.
+// Keep data-mode in sync with system preference so theme tokens switch cleanly between light and dark.
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 const applyColorMode = (isDark: boolean) => {
   document.documentElement.dataset.mode = isDark ? 'dark' : 'light';
