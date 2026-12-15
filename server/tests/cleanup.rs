@@ -528,7 +528,10 @@ async fn a_job_left_waiting_for_a_check_is_removed_after_1h_and_counts_nothing()
     let before = f.state.stats.snapshot().unwrap();
     advance(&f, 3600);
     run_sweep(&f);
-    assert_eq!(f.state.store.get(&job.id).unwrap().state, JobState::NeedsCheck);
+    assert_eq!(
+        f.state.store.get(&job.id).unwrap().state,
+        JobState::NeedsCheck
+    );
     assert!(f.state.store.input_path(&job).is_file());
     advance(&f, 1);
     run_sweep(&f);
@@ -539,7 +542,12 @@ async fn a_job_left_waiting_for_a_check_is_removed_after_1h_and_counts_nothing()
     let after = f.state.stats.snapshot().unwrap();
     assert_eq!(
         (after.people, after.succeeded, after.failed, after.pending),
-        (before.people, before.succeeded, before.failed, before.pending)
+        (
+            before.people,
+            before.succeeded,
+            before.failed,
+            before.pending
+        )
     );
     assert!(report_dirs(&f).is_empty());
 }

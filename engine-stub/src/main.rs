@@ -183,8 +183,7 @@ fn hang_forever() -> ! {
     }
 }
 
-const INCOMPLETE: &str =
-    "The file is not readable: file appears incomplete (trailing zero bytes from offset 0x8700000 to the end, 30% of the file)";
+const INCOMPLETE: &str = "The file is not readable: file appears incomplete (trailing zero bytes from offset 0x8700000 to the end, 30% of the file)";
 
 /// `probe` exit 4: with `--json`, the reason also goes to stdout.
 fn probe_unreadable(json: bool, incomplete: bool) -> ! {

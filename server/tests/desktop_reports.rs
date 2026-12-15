@@ -21,10 +21,7 @@ fn peer(ip: &str) -> SocketAddr {
     format!("{ip}:50000").parse().unwrap()
 }
 
-async fn send(
-    router: &axum::Router,
-    req: Request<Body>,
-) -> (StatusCode, Value) {
+async fn send(router: &axum::Router, req: Request<Body>) -> (StatusCode, Value) {
     let resp = router.clone().oneshot(req).await.unwrap();
     let status = resp.status();
     let bytes = resp.into_body().collect().await.unwrap().to_bytes();
@@ -137,8 +134,14 @@ async fn failed_report_streams_commits_preserves_privacy_and_deletes_by_token() 
 
     // Verify stored files and privacy of meta.json
     let report_dir = dir.path().join("reports").join(code);
-    assert_eq!(std::fs::read(report_dir.join("input.rvt")).unwrap(), input_bytes);
-    assert_eq!(std::fs::read(report_dir.join("log.jsonl")).unwrap(), log_bytes);
+    assert_eq!(
+        std::fs::read(report_dir.join("input.rvt")).unwrap(),
+        input_bytes
+    );
+    assert_eq!(
+        std::fs::read(report_dir.join("log.jsonl")).unwrap(),
+        log_bytes
+    );
     assert!(!report_dir.join("output.rvt").exists());
     let meta_text = std::fs::read_to_string(report_dir.join("meta.json")).unwrap();
     assert!(!meta_text.contains("198.51.100.10"));
@@ -222,7 +225,10 @@ async fn does_not_open_report_stores_input_output_and_log() {
     let upload_id = start["upload_id"].as_str().unwrap();
     let upload_token = start["upload_token"].as_str().unwrap();
 
-    for (part, data) in [("input", input_bytes.as_slice()), ("output", output_bytes.as_slice())] {
+    for (part, data) in [
+        ("input", input_bytes.as_slice()),
+        ("output", output_bytes.as_slice()),
+    ] {
         let (st, _) = send(
             &router,
             Request::builder()
@@ -249,8 +255,14 @@ async fn does_not_open_report_stores_input_output_and_log() {
     assert_eq!(fin_status, StatusCode::CREATED);
     let code = fin["report_code"].as_str().unwrap();
     let report_dir = dir.path().join("reports").join(code);
-    assert_eq!(std::fs::read(report_dir.join("input.rfa")).unwrap(), input_bytes);
-    assert_eq!(std::fs::read(report_dir.join("output.rfa")).unwrap(), output_bytes);
+    assert_eq!(
+        std::fs::read(report_dir.join("input.rfa")).unwrap(),
+        input_bytes
+    );
+    assert_eq!(
+        std::fs::read(report_dir.join("output.rfa")).unwrap(),
+        output_bytes
+    );
     let meta: Value =
         serde_json::from_slice(&std::fs::read(report_dir.join("meta.json")).unwrap()).unwrap();
     assert_eq!(meta["report_type"], "does_not_open");
@@ -342,5 +354,7 @@ async fn rejects_oversized_files_long_notes_and_enforces_rate_limit() {
     assert_eq!(st, StatusCode::TOO_MANY_REQUESTS);
 
     // Stale staging cleanup after 2 hours
-    state.desktop_reports.prune_stale(now() + Duration::hours(2));
+    state
+        .desktop_reports
+        .prune_stale(now() + Duration::hours(2));
 }

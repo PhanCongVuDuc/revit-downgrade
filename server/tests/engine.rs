@@ -239,7 +239,11 @@ async fn missing_log_after_success_is_error() {
 #[tokio::test]
 async fn probe_of_an_unreadable_file_says_whether_it_is_incomplete() {
     let dir = tempfile::tempdir().unwrap();
-    for (mode, want) in [("unreadable", false), ("probe-corrupt", false), ("incomplete", true)] {
+    for (mode, want) in [
+        ("unreadable", false),
+        ("probe-corrupt", false),
+        ("incomplete", true),
+    ] {
         let input = write_marker(dir.path(), "rvt", mode, Some(2026));
         let err = engine()
             .probe(&input, CancellationToken::new())
@@ -261,7 +265,13 @@ async fn probe_of_an_unreadable_file_says_whether_it_is_incomplete() {
         .await
         .unwrap_err();
     assert!(
-        matches!(&err, EngineError::Corrupt { incomplete: true, .. }),
+        matches!(
+            &err,
+            EngineError::Corrupt {
+                incomplete: true,
+                ..
+            }
+        ),
         "{err:?}"
     );
 }

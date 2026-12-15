@@ -89,7 +89,8 @@ impl Config {
     /// Builds the configuration from an arbitrary variable lookup (used by tests).
     pub fn from_lookup(get: impl Fn(&str) -> Option<String>) -> anyhow::Result<Config> {
         let non_empty = |k: &str| get(k).filter(|v| !v.is_empty());
-        let engine = non_empty("REVIT_DOWNGRADE_ENGINE").context("REVIT_DOWNGRADE_ENGINE is required")?;
+        let engine =
+            non_empty("REVIT_DOWNGRADE_ENGINE").context("REVIT_DOWNGRADE_ENGINE is required")?;
         let workers = match non_empty("REVIT_DOWNGRADE_WORKERS") {
             Some(v) => v
                 .parse::<usize>()
@@ -129,11 +130,14 @@ impl Config {
                 .parse::<u64>()
                 .ok()
                 .filter(|n| (1..=1 << 20).contains(n))
-                .context("REVIT_DOWNGRADE_DISK_BUDGET_GIB must be a whole number of GiB, at least 1")?,
+                .context(
+                    "REVIT_DOWNGRADE_DISK_BUDGET_GIB must be a whole number of GiB, at least 1",
+                )?,
         };
         Ok(Config {
             engine: PathBuf::from(engine),
-            data: non_empty("REVIT_DOWNGRADE_DATA").map_or_else(|| PathBuf::from("./data"), PathBuf::from),
+            data: non_empty("REVIT_DOWNGRADE_DATA")
+                .map_or_else(|| PathBuf::from("./data"), PathBuf::from),
             workers,
             listen,
             web_dir: non_empty("REVIT_DOWNGRADE_WEB_DIR").map(PathBuf::from),
@@ -156,8 +160,11 @@ mod tests {
 
     #[test]
     fn config_defaults() {
-        let c =
-            Config::from_lookup(lookup(HashMap::from([("REVIT_DOWNGRADE_ENGINE", "/bin/eng")]))).unwrap();
+        let c = Config::from_lookup(lookup(HashMap::from([(
+            "REVIT_DOWNGRADE_ENGINE",
+            "/bin/eng",
+        )])))
+        .unwrap();
         assert_eq!(c.engine, PathBuf::from("/bin/eng"));
         assert_eq!(c.data, PathBuf::from("./data"));
         assert_eq!(c.workers, 1);

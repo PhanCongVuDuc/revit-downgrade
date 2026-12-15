@@ -95,7 +95,10 @@ async fn run_job_inner(store: &JobStore, engine: &Engine, counts: &Counts, job: 
     }
     // A file the user confirmed opens in Revit already failed this check: it goes straight to the conversion.
     if !job.confirmed_opens_in_revit {
-        let probe = match engine.probe(&store.input_path(job), job.cancel.clone()).await {
+        let probe = match engine
+            .probe(&store.input_path(job), job.cancel.clone())
+            .await
+        {
             Ok(p) => p,
             Err(EngineError::Corrupt { detail, incomplete }) => {
                 return needs_check(store, counts, job, detail, incomplete).await;
@@ -129,7 +132,13 @@ fn check_probe(job: &Job, probe: &Probe) -> Option<(ErrorKind, &'static str)> {
 /// The first check could not read the file: the job waits for the user to check it in Revit. Nothing is converted,
 /// kept in a report or counted; only the error log gets a line, of kind `needs_check`, so that it is not taken for a
 /// failed conversion.
-async fn needs_check(store: &JobStore, counts: &Counts, job: &Job, detail: String, incomplete: bool) {
+async fn needs_check(
+    store: &JobStore,
+    counts: &Counts,
+    job: &Job,
+    detail: String,
+    incomplete: bool,
+) {
     if !store.is_running(&job.id) {
         return;
     }

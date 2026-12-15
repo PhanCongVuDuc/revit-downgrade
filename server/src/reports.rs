@@ -297,11 +297,7 @@ impl Reports {
         code: &str,
         provided_sha256_hex: &str,
     ) -> io::Result<DeleteByTokenOutcome> {
-        if code.is_empty()
-            || code.contains('/')
-            || code.contains('\\')
-            || code.contains("..")
-        {
+        if code.is_empty() || code.contains('/') || code.contains('\\') || code.contains("..") {
             return Ok(DeleteByTokenOutcome::NotFound);
         }
         let dir = self.dir.join(code);

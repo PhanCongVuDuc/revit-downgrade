@@ -159,7 +159,6 @@ pub fn time_limit(bytes: u64, steps: u32) -> Duration {
     Duration::from_secs(300 + 4 * mib_ceil(bytes) * u64::from(steps))
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

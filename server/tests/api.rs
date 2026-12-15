@@ -2054,7 +2054,12 @@ async fn a_confirmed_file_that_still_fails_is_kept_and_counted() {
     let f = setup();
     start_workers(&f);
     let id = run_from(&f, "203.0.113.1", "unreadable", "needs_check").await;
-    let resp = send_from(&f, "203.0.113.1", post_confirm(&id, r#"{"opens_in_revit":true}"#)).await;
+    let resp = send_from(
+        &f,
+        "203.0.113.1",
+        post_confirm(&id, r#"{"opens_in_revit":true}"#),
+    )
+    .await;
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     let v = wait_for_state(&f, &id, "failed").await;
     assert_eq!(v["error"]["kind"], "corrupt");
@@ -2127,8 +2132,15 @@ async fn confirm_refusals() {
             "{body}"
         );
     }
-    assert_eq!(job_of(&f, &id).state, revit_downgrade_server::model::JobState::NeedsCheck);
-    let resp = send(&f, post_confirm(&JobId::random().to_string(), r#"{"opens_in_revit":true}"#)).await;
+    assert_eq!(
+        job_of(&f, &id).state,
+        revit_downgrade_server::model::JobState::NeedsCheck
+    );
+    let resp = send(
+        &f,
+        post_confirm(&JobId::random().to_string(), r#"{"opens_in_revit":true}"#),
+    )
+    .await;
     assert_eq!(error_code(resp).await.0, StatusCode::NOT_FOUND);
     let resp = send(&f, post_confirm("not-an-id", r#"{"opens_in_revit":true}"#)).await;
     assert_eq!(error_code(resp).await.0, StatusCode::NOT_FOUND);

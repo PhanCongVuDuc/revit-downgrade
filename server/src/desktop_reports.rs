@@ -267,7 +267,12 @@ async fn start_upload(
             .inner
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        if !DesktopReportStore::check_rate_limit(&mut inner, ip, now, s.desktop_reports.rate_limit_max) {
+        if !DesktopReportStore::check_rate_limit(
+            &mut inner,
+            ip,
+            now,
+            s.desktop_reports.rate_limit_max,
+        ) {
             return Err(ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 "rate_limited",
@@ -310,11 +315,7 @@ async fn start_upload(
         .into_response())
 }
 
-fn authorize_staged(
-    s: &AppState,
-    id: &str,
-    headers: &HeaderMap,
-) -> Result<StagedReport, ApiError> {
+fn authorize_staged(s: &AppState, id: &str, headers: &HeaderMap) -> Result<StagedReport, ApiError> {
     let inner = s
         .desktop_reports
         .inner
@@ -428,10 +429,7 @@ async fn put_output(
             "Output file is only accepted for does_not_open reports.",
         ));
     }
-    let limit = staged
-        .output_size
-        .unwrap_or(0)
-        .min(s.config.max_bytes);
+    let limit = staged.output_size.unwrap_or(0).min(s.config.max_bytes);
     let dest = staged.dir.join(format!("output.{}", staged.kind.ext()));
     stream_body_to_file(body, dest, limit).await?;
     Ok(StatusCode::NO_CONTENT)

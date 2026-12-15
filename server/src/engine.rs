@@ -30,7 +30,10 @@ pub enum EngineError {
     /// The file could not be read. `detail` is the last lines of stderr, as in the next two; they are never shown to
     /// users. `incomplete`: the file ends in a run of zero bytes, so it was most likely not fully downloaded or
     /// copied (see `INCOMPLETE_MARK`).
-    Corrupt { detail: String, incomplete: bool },
+    Corrupt {
+        detail: String,
+        incomplete: bool,
+    },
     Failed(String),
     /// Exit code, or `None` when a signal ended the process.
     Crashed(Option<i32>, String),
@@ -69,9 +72,7 @@ impl EngineError {
         match self {
             EngineError::Corrupt { detail: d, .. }
             | EngineError::Failed(d)
-            | EngineError::Crashed(_, d) => {
-                Some(d.clone()).filter(|d| !d.is_empty())
-            }
+            | EngineError::Crashed(_, d) => Some(d.clone()).filter(|d| !d.is_empty()),
             EngineError::Io(e) => Some(e.to_string()),
             _ => None,
         }

@@ -629,9 +629,10 @@ impl JobStore {
                 }
             }
             let (ip, size) = (j.ip, j.size);
-            if g.jobs.values().any(|j| {
-                j.ip == ip && matches!(j.state, JobState::Queued | JobState::Running)
-            }) {
+            if g.jobs
+                .values()
+                .any(|j| j.ip == ip && matches!(j.state, JobState::Queued | JobState::Running))
+            {
                 return Err(api(
                     StatusCode::TOO_MANY_REQUESTS,
                     "active_job",
@@ -2049,10 +2050,7 @@ mod tests {
         assert!(s.expire(&j.id, c.now()));
         assert_eq!(s.get(&j.id).unwrap().state, JobState::Expired);
         assert!(!s.job_dir(&j).exists());
-        assert_eq!(
-            s.confirm(&j.id).unwrap_err().code,
-            "expired"
-        );
+        assert_eq!(s.confirm(&j.id).unwrap_err().code, "expired");
     }
 
     #[test]
@@ -2069,7 +2067,10 @@ mod tests {
         assert_eq!(q.state, JobState::Queued);
         assert!(q.confirmed_opens_in_revit);
         assert!(!q.incomplete);
-        assert_eq!((q.started_at, q.finished_at, q.expires_at), (None, None, None));
+        assert_eq!(
+            (q.started_at, q.finished_at, q.expires_at),
+            (None, None, None)
+        );
         assert_eq!(s.confirm(&j.id).unwrap_err().code, "not_needs_check");
         assert_eq!(s.confirm(&JobId::random()).unwrap_err().code, "not_found");
         let taken = s.take_next().unwrap();
