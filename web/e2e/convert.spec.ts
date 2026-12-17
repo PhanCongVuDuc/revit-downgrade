@@ -155,6 +155,11 @@ test('report_unopenable_with_the_file_this_tab_holds', async ({ page, browser, r
   await expect.poll(async () => (await served()).succeeded).toBe(start.succeeded + 1);
   const before = await served();
 
+  // The report button stays hidden until the visitor has downloaded the converted file.
+  await expect(page.getByRole('button', { name: OPEN_REPORT })).toHaveCount(0);
+  const [downloaded] = await Promise.all([page.waitForEvent('download'), download.click()]);
+  await downloaded.cancel();
+
   // Three actions: open, consent, send. The file is not chosen again.
   await page.getByRole('button', { name: OPEN_REPORT }).click();
   await page.getByRole('checkbox', { name: REPORT_CONSENT }).check();
@@ -193,7 +198,11 @@ test('report_unopenable_after_reload_asks_for_the_original', async ({ page, requ
   writeFileSync(wrong, Buffer.alloc(1234, 7));
   await choose(page, original);
   await page.getByRole('button', { name: 'Downgrade' }).click();
-  await expect(page.getByRole('link', { name: /^Download model_2026_R2025\.rvt/ })).toBeVisible();
+  const download = page.getByRole('link', { name: /^Download model_2026_R2025\.rvt/ });
+  await expect(download).toBeVisible();
+  await expect(page.getByRole('button', { name: OPEN_REPORT })).toHaveCount(0);
+  const [downloaded] = await Promise.all([page.waitForEvent('download'), download.click()]);
+  await downloaded.cancel();
   const id = /\/job\/([0-9a-f]{32})$/.exec(page.url())?.[1] ?? '';
 
   await page.reload();

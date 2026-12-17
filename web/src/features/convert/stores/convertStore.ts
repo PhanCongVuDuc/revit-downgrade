@@ -22,6 +22,7 @@ import { readRevitFileInfo, RevitFileError, type RevitFileInfo } from '@/shared/
 import { acquireUploadLock, isUploadLockHeld } from '@/shared/locks/uploadLock';
 import { safeStorage } from '@/shared/storage/safeStorage';
 
+import { downloadedJobRegistry } from './downloadedJobs';
 import { keptReportRegistry } from './keptReports';
 import { type UploadEntry, uploadRegistry } from './uploadRegistry';
 
@@ -95,6 +96,8 @@ export const useConvertStore = defineStore('convert', () => {
   const droppedError = ref<string | null>(null);
   /** The finished job's output file, from the server. */
   const result = ref<JobStatus['result']>(null);
+  /** The user has clicked the download link for the current finished job. */
+  const downloaded = ref(false);
   /** The card continues an upload this browser started earlier for the same file (pressing the button sends it). */
   const continuing = ref(false);
   /** This tab created the job, or continued its upload; only such a job is deleted by `cancel`. */
@@ -125,6 +128,7 @@ export const useConvertStore = defineStore('convert', () => {
   // Entries of uploads that were never finished go after 6 hours, even if no file is ever chosen again.
   uploads.prune();
   const keptReports = keptReportRegistry(safeStorage());
+  const downloadedJobs = downloadedJobRegistry(safeStorage());
   // The earlier upload the ready card would continue when its button is pressed.
   let pendingContinue: { jobId: string; uploadUrl: string } | null = null;
   // The job whose exclusive upload lock this tab holds, from the start of its upload until it is complete, cancelled or
@@ -231,6 +235,7 @@ export const useConvertStore = defineStore('convert', () => {
     unopenableError.value = null;
     droppedError.value = null;
     result.value = null;
+    downloaded.value = false;
     jobId.value = null;
     uploadUrl = null;
     continuing.value = false;
@@ -727,6 +732,7 @@ export const useConvertStore = defineStore('convert', () => {
     }
     if (token === session) {
       uploads.remove(id);
+      downloadedJobs.remove(id);
       clearAll();
     }
   }
@@ -842,6 +848,16 @@ export const useConvertStore = defineStore('convert', () => {
     }
   }
 
+  /** Records that the visitor clicked the download link for the active job. */
+  function markDownloaded(): void {
+    const id = jobId.value;
+    if (!id) {
+      return;
+    }
+    downloadedJobs.add(id);
+    downloaded.value = true;
+  }
+
   /** Follows the job of a `/job/:id` link: view and download, never deleted unless the user presses Delete now. */
   async function resume(id?: string): Promise<boolean> {
     if (!id || !JOB_ID.test(id)) {
@@ -851,6 +867,7 @@ export const useConvertStore = defineStore('convert', () => {
     const token = session;
     clearAll();
     jobId.value = id;
+    downloaded.value = downloadedJobs.has(id);
     await poll(token);
     return true;
   }
@@ -892,6 +909,7 @@ export const useConvertStore = defineStore('convert', () => {
     ownsJob,
     droppedError,
     result,
+    downloaded,
     downloadUrl,
     load,
     chooseFile,
@@ -902,6 +920,7 @@ export const useConvertStore = defineStore('convert', () => {
     confirmOpens,
     deleteNow,
     deleteReport,
+    markDownloaded,
     reportUnopenable,
     resume,
     $reset,

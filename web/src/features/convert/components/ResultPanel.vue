@@ -13,6 +13,8 @@ defineProps<{
   fileName: string;
   size: number;
   downloadUrl: string;
+  /** The visitor has clicked the download link for this job, so they can have tried opening it in Revit. */
+  downloaded: boolean;
   /** The Revit version the file was converted to, when known. */
   target: number | null;
   dropped: DroppedItem[] | null;
@@ -26,6 +28,7 @@ defineProps<{
   reportError: string | null;
 }>();
 const emit = defineEmits<{
+  download: [];
   deleteNow: [];
   convertAnother: [];
   reportUnopenable: [note: string, file: File | undefined];
@@ -39,14 +42,14 @@ const reporting = ref(false);
     <p class="ok">
       {{ target === null ? t('convert.result.titleReady') : t('convert.result.title', { year: target }) }}
     </p>
-    <a class="download" :href="downloadUrl" :download="fileName">
+    <a class="download" :href="downloadUrl" :download="fileName" @click="emit('download')">
       {{ t('convert.result.download', { file: fileName, size: formatBytes(size) }) }}
     </a>
     <DroppedTable v-if="dropped" :items="dropped" />
     <p v-else-if="droppedError" class="muted" role="status">{{ t('convert.dropped.loadFailed') }}</p>
     <p v-else class="muted">{{ t('convert.dropped.loading') }}</p>
     <UnopenablePanel
-      v-if="reportCode || reporting"
+      v-if="reportCode || (downloaded && reporting)"
       :report-code="reportCode"
       :can-reuse-file="canReuseFile"
       :sending="reportSending"
@@ -54,7 +57,7 @@ const reporting = ref(false);
       :error="reportError"
       @send="(note, file) => emit('reportUnopenable', note, file)"
     />
-    <BaseButton v-else variant="link" class="unopenable" @click="reporting = true">
+    <BaseButton v-else-if="downloaded" variant="link" class="unopenable" @click="reporting = true">
       {{ t('convert.unopenable.open') }}
     </BaseButton>
     <p class="muted footer">

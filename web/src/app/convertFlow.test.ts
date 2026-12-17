@@ -292,6 +292,25 @@ describe('finished job', () => {
     expect(screen.getByRole('button', { name: 'Add a Revit file' })).toBeInTheDocument();
     expect(router.currentRoute.value.name).toBe('convert');
   });
+
+  it('hides the does-not-open button until the converted file is downloaded', async () => {
+    mocked.getJob.mockResolvedValue(DONE);
+    await open(`/job/${JOB}`);
+    expect(screen.queryByRole('button', { name: en.convert.unopenable.open })).not.toBeInTheDocument();
+
+    const download = screen.getByRole('link', { name: /^Download tower_R2025\.rvt/ });
+    download.addEventListener('click', (event) => {
+      event.preventDefault();
+    });
+    await user().click(download);
+    expect(screen.getByRole('button', { name: en.convert.unopenable.open })).toBeInTheDocument();
+  });
+
+  it('still shows an existing report code before downloading again', async () => {
+    mocked.getJob.mockResolvedValue(status({ ...DONE, reportCode: 'R-ABC234' }));
+    await open(`/job/${JOB}`);
+    expect(screen.getByText(/R-ABC234/)).toBeInTheDocument();
+  });
 });
 
 describe('failure report', () => {
