@@ -4,17 +4,16 @@ use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
-fn stub() -> Command {
-    let mut c = Command::cargo_bin("engine-stub").unwrap();
+fn stub() -> Result<Command, assert_cmd::cargo::CargoError> {
+    let mut c = Command::cargo_bin("engine-stub")?;
     c.env_remove("REVIT_DOWNGRADE_STUB_MODE");
-    c
+    Ok(c)
 }
 
-fn log_lines(path: &Path) -> Vec<Value> {
-    fs::read_to_string(path)
-        .unwrap()
+fn log_lines(path: &Path) -> Result<Vec<Value>, Box<dyn std::error::Error>> {
+    fs::read_to_string(path)?
         .lines()
-        .map(|l| serde_json::from_str(l).unwrap())
+        .map(|l| serde_json::from_str(l).map_err(Into::into))
         .collect()
 }
 
@@ -26,6 +25,7 @@ fn ok_copies_file_and_writes_log() {
     let log = dir.path().join("log.jsonl");
     fs::write(&input, b"some bytes \x00\x01\x02").unwrap();
     stub()
+        .unwrap()
         .args(["downgrade"])
         .arg(&input)
         .args(["--to", "2024", "--out"])
@@ -35,7 +35,7 @@ fn ok_copies_file_and_writes_log() {
         .assert()
         .success();
     assert_eq!(fs::read(&input).unwrap(), fs::read(&out).unwrap());
-    let lines = log_lines(&log);
+    let lines = log_lines(&log).unwrap();
     assert_eq!(lines[0]["type"], "run");
     let dropped: Vec<_> = lines
         .iter()
@@ -80,17 +80,20 @@ fn ok_copies_file_and_writes_log() {
 
 fn run_mode(
     name: &str,
-) -> (
-    assert_cmd::assert::Assert,
-    std::path::PathBuf,
-    tempfile::TempDir,
-) {
-    let dir = tempfile::tempdir().unwrap();
+) -> Result<
+    (
+        assert_cmd::assert::Assert,
+        std::path::PathBuf,
+        tempfile::TempDir,
+    ),
+    Box<dyn std::error::Error>,
+> {
+    let dir = tempfile::tempdir()?;
     let input = dir.path().join(name);
     let out = dir.path().join("out.rvt");
     let log = dir.path().join("log.jsonl");
-    fs::write(&input, b"x").unwrap();
-    let a = stub()
+    fs::write(&input, b"x")?;
+    let a = stub()?
         .arg("downgrade")
         .arg(&input)
         .args(["--to", "2024", "--out"])
@@ -98,25 +101,25 @@ fn run_mode(
         .arg("--log")
         .arg(&log)
         .assert();
-    (a, out, dir)
+    Ok((a, out, dir))
 }
 
 #[test]
 fn refuse_exits_3_with_message() {
-    let (a, _, _d) = run_mode("refuse_2026.rvt");
+    let (a, _, _d) = run_mode("refuse_2026.rvt").unwrap();
     a.code(3)
         .stderr(contains("Worksharing central files are not supported yet"));
 }
 
 #[test]
 fn corrupt_exits_4() {
-    let (a, _, _d) = run_mode("corrupt_2026.rvt");
+    let (a, _, _d) = run_mode("corrupt_2026.rvt").unwrap();
     a.code(4);
 }
 
 #[test]
 fn fail_exits_5_without_output() {
-    let (a, out, _d) = run_mode("fail_2026.rvt");
+    let (a, out, _d) = run_mode("fail_2026.rvt").unwrap();
     a.code(5);
     assert!(!out.exists());
 }
@@ -126,7 +129,13 @@ fn probe_reads_year_and_kind_from_name() {
     let dir = tempfile::tempdir().unwrap();
     let f = dir.path().join("a_2025.rfa");
     fs::write(&f, b"x").unwrap();
-    let out = stub().arg("probe").arg(&f).arg("--json").assert().success();
+    let out = stub()
+        .unwrap()
+        .arg("probe")
+        .arg(&f)
+        .arg("--json")
+        .assert()
+        .success();
     let v: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     assert_eq!(
         v,
@@ -136,7 +145,11 @@ fn probe_reads_year_and_kind_from_name() {
 
 #[test]
 fn capabilities_lists_pairs_2022_2027() {
-    let out = stub().args(["capabilities", "--json"]).assert().success();
+    let out = stub()
+        .unwrap()
+        .args(["capabilities", "--json"])
+        .assert()
+        .success();
     let v: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     let pairs = v["pairs"].as_array().unwrap();
     assert_eq!(pairs.len(), 15);
@@ -147,7 +160,7 @@ fn capabilities_lists_pairs_2022_2027() {
 
 #[test]
 fn version_prints_name_and_version() {
-    let out = stub().arg("--version").assert().success();
+    let out = stub().unwrap().arg("--version").assert().success();
     let s = String::from_utf8(out.get_output().stdout.clone()).unwrap();
     assert_eq!(
         s.lines().next().unwrap(),
@@ -163,11 +176,18 @@ fn content_marker_overrides_name() {
     bytes.extend("Format: 2024".encode_utf16().flat_map(|u| u.to_le_bytes()));
     bytes.extend(b" tail stub-mode=refuse end");
     fs::write(&f, bytes).unwrap();
-    let out = stub().arg("probe").arg(&f).arg("--json").assert().success();
+    let out = stub()
+        .unwrap()
+        .arg("probe")
+        .arg(&f)
+        .arg("--json")
+        .assert()
+        .success();
     let v: Value = serde_json::from_slice(&out.get_output().stdout).unwrap();
     assert_eq!(v["year"], 2024);
     assert_eq!(v["targets"], serde_json::json!([2023, 2022]));
     stub()
+        .unwrap()
         .arg("downgrade")
         .arg(&f)
         .args(["--to", "2023", "--out"])
@@ -180,7 +200,7 @@ fn content_marker_overrides_name() {
 
 #[test]
 fn name_token_not_shadowed_by_ok() {
-    let (a, out, _d) = run_mode("broken_fail.rvt");
+    let (a, out, _d) = run_mode("broken_fail.rvt").unwrap();
     a.code(5);
     assert!(!out.exists());
 }
@@ -191,6 +211,7 @@ fn env_mode_used_when_name_has_no_token() {
     let input = dir.path().join("look.rvt");
     fs::write(&input, b"x").unwrap();
     stub()
+        .unwrap()
         .env("REVIT_DOWNGRADE_STUB_MODE", "corrupt")
         .arg("downgrade")
         .arg(&input)
@@ -202,23 +223,24 @@ fn env_mode_used_when_name_has_no_token() {
         .code(4);
 }
 
-fn run_downgrade(dir: &Path, marker: &[u8]) -> Command {
+fn run_downgrade(dir: &Path, marker: &[u8]) -> Result<Command, Box<dyn std::error::Error>> {
     let input = dir.join("in.rvt");
-    fs::write(&input, marker).unwrap();
-    let mut c = stub();
+    fs::write(&input, marker)?;
+    let mut c = stub()?;
     c.arg("downgrade")
         .arg(&input)
         .args(["--to", "2024", "--out"])
         .arg(dir.join("out.rvt"))
         .arg("--log")
         .arg(dir.join("log.jsonl"));
-    c
+    Ok(c)
 }
 
 #[test]
 fn no_log_mode_succeeds_without_log() {
     let dir = tempfile::tempdir().unwrap();
     run_downgrade(dir.path(), b"stub-mode=no-log")
+        .unwrap()
         .assert()
         .success();
     assert!(dir.path().join("out.rvt").exists());
@@ -231,6 +253,7 @@ fn probe_hang_mode_hangs_only_probe() {
     let input = dir.path().join("p.rvt");
     fs::write(&input, b"stub-mode=probe-hang").unwrap();
     stub()
+        .unwrap()
         .arg("probe")
         .arg(&input)
         .arg("--json")
@@ -238,6 +261,7 @@ fn probe_hang_mode_hangs_only_probe() {
         .assert()
         .failure();
     run_downgrade(dir.path(), b"stub-mode=probe-hang")
+        .unwrap()
         .assert()
         .success();
 }
@@ -246,6 +270,7 @@ fn probe_hang_mode_hangs_only_probe() {
 fn hang_mode_writes_pid_file_next_to_out() {
     let dir = tempfile::tempdir().unwrap();
     run_downgrade(dir.path(), b"stub-mode=hang")
+        .unwrap()
         .timeout(std::time::Duration::from_millis(1500))
         .assert()
         .failure();
@@ -253,11 +278,11 @@ fn hang_mode_writes_pid_file_next_to_out() {
     assert!(pid.trim().parse::<u32>().is_ok());
 }
 
-fn probe_json(name: &str) -> assert_cmd::assert::Assert {
-    let dir = tempfile::tempdir().unwrap();
+fn probe_json(name: &str) -> Result<assert_cmd::assert::Assert, Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
     let f = dir.path().join(name);
-    fs::write(&f, b"x").unwrap();
-    stub().arg("probe").arg(&f).arg("--json").assert()
+    fs::write(&f, b"x")?;
+    Ok(stub()?.arg("probe").arg(&f).arg("--json").assert())
 }
 
 #[test]
@@ -267,7 +292,7 @@ fn probe_unreadable_modes_exit_4_with_a_reason() {
         ("x_unreadable_2026.rvt", false),
         ("x_incomplete_2026.rvt", true),
     ] {
-        let a = probe_json(name).code(4);
+        let a = probe_json(name).unwrap().code(4);
         let out = a.get_output();
         let v: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(v["error"], "corrupt", "{name}");
@@ -283,11 +308,11 @@ fn probe_unreadable_modes_exit_4_with_a_reason() {
 
 #[test]
 fn probe_corrupt_mode_still_converts() {
-    let (a, out, _d) = run_mode("x_probe-corrupt_2026.rvt");
+    let (a, out, _d) = run_mode("x_probe-corrupt_2026.rvt").unwrap();
     a.success();
     assert!(out.exists());
-    let (a, _, _d) = run_mode("x_unreadable_2026.rvt");
+    let (a, _, _d) = run_mode("x_unreadable_2026.rvt").unwrap();
     a.code(4);
-    let (a, _, _d) = run_mode("x_incomplete_2026.rvt");
+    let (a, _, _d) = run_mode("x_incomplete_2026.rvt").unwrap();
     a.code(4).stderr(contains("file appears incomplete"));
 }

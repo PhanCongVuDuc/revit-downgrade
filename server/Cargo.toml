@@ -5,6 +5,9 @@ rust-version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[lints]
+workspace = true
+
 [dependencies]
 anyhow = "=1.0.104"
 axum = "=0.8.9"
@@ -20,9 +23,6 @@ http-body-util = "=0.1.5"
 tower-http = { version = "=0.7.1", default-features = false, features = ["fs"] }
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "ansi"] }
-
-[target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
 
 [dev-dependencies]
 tempfile = "=3.27.0"

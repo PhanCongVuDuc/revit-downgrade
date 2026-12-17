@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 mod common;
 
 use axum::Router;
@@ -266,24 +268,41 @@ async fn delete_running_job_cancels_engine() {
     let id = create(&f, "House.rvt", &data, 2026, 2025).await;
     upload_all(&f, &id, &data).await;
     let job = f.state.store.get(&id.parse::<JobId>().unwrap()).unwrap();
-    let pid_file = f.state.store.output_path(&job).with_extension("rvt.pid");
+    let pid_file = f.state.store.paths().output_path(&job).with_extension("rvt.pid");
     let pid = common::wait_for_pid(&pid_file).await;
     assert!(common::process_alive(pid));
 
     let resp = send(&f, delete(&format!("/api/jobs/{id}"))).await;
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
 
-    // The worker notices the cancellation, stops the engine and deletes the directory.
     let dir = f.dir.path().join("jobs").join(&id);
-    for _ in 0..100 {
-        if !dir.exists() && !common::process_alive(pid) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    wait_until_stopped(&dir, pid).await;
     assert!(!common::process_alive(pid));
     assert!(!dir.exists());
     let resp = send(&f, get(&format!("/api/jobs/{id}"))).await;
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+async fn wait_until_stopped(dir: &std::path::Path, pid: u32) {
+    for _ in 0..100 {
+        if !dir.exists() && !common::process_alive(pid) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+async fn assert_bad_id_not_found(f: &Fixture, id: &str) {
+    for uri in [
+        format!("/api/jobs/{id}"),
+        format!("/api/jobs/{id}/file"),
+        format!("/api/jobs/{id}/dropped"),
+    ] {
+        let resp = send(f, get(&uri)).await;
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{uri}");
+        assert_eq!(body_json(resp).await["error"]["code"], "not_found");
+    }
+    let resp = send(f, delete(&format!("/api/jobs/{id}"))).await;
     assert_eq!(resp.status(), StatusCode::NOT_FOUND);
 }
 
@@ -296,17 +315,7 @@ async fn bad_id_is_404() {
         "0123456789abcdef",
         "..%2f..%2fetc",
     ] {
-        for uri in [
-            format!("/api/jobs/{id}"),
-            format!("/api/jobs/{id}/file"),
-            format!("/api/jobs/{id}/dropped"),
-        ] {
-            let resp = send(&f, get(&uri)).await;
-            assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{uri}");
-            assert_eq!(body_json(resp).await["error"]["code"], "not_found");
-        }
-        let resp = send(&f, delete(&format!("/api/jobs/{id}"))).await;
-        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+        assert_bad_id_not_found(&f, id).await;
     }
     let unknown = JobId::random();
     let resp = send(&f, get(&format!("/api/jobs/{unknown}"))).await;
@@ -452,7 +461,7 @@ async fn queued_job_shows_position_and_estimate() {
         .unwrap()
         .to_string();
     // Pretend the upload finished; no worker runs, so the job stays queued.
-    f.state.store.mark_uploaded(&id.parse().unwrap());
+    f.state.store.uploads().mark_uploaded(&id.parse().unwrap());
     let v = body_json(send(&f, get(&format!("/api/jobs/{id}"))).await).await;
     assert_eq!(v["state"], "queued");
     assert_eq!(v["position"], 0);
@@ -461,28 +470,32 @@ async fn queued_job_shows_position_and_estimate() {
     assert_eq!(v["elapsed_s"], 0);
 }
 
+fn forwarded_job_req(forwarded: &str) -> Request<Body> {
+    let mut req = post_job(&job_body("House.rvt", 10, 2026, 2025));
+    req.headers_mut()
+        .insert("x-forwarded-for", forwarded.parse().unwrap());
+    req
+}
+
+async fn assert_forwarded_trust_behavior(f: &Fixture, expect_honored: bool, label: &str) {
+    for _ in 0..2 {
+        let r = send(f, forwarded_job_req("203.0.113.1")).await;
+        assert_eq!(r.status(), StatusCode::CREATED);
+    }
+    let r3 = send(f, forwarded_job_req("203.0.113.2")).await;
+    let want = if expect_honored {
+        StatusCode::CREATED
+    } else {
+        StatusCode::TOO_MANY_REQUESTS
+    };
+    assert_eq!(r3.status(), want, "{label}");
+}
+
 #[tokio::test]
 async fn forwarded_for_used_only_when_trusted() {
     for trusted in [false, true] {
         let f = setup_with(|c| c.trust_proxy = trusted);
-        let make = |forwarded: &str| {
-            let mut req = post_job(&job_body("House.rvt", 10, 2026, 2025));
-            req.headers_mut()
-                .insert("x-forwarded-for", forwarded.parse().unwrap());
-            req
-        };
-        // Two waiting uploads per IP are allowed; the third from the same address is refused.
-        for _ in 0..2 {
-            let r = send(&f, make("203.0.113.1")).await;
-            assert_eq!(r.status(), StatusCode::CREATED);
-        }
-        // A different forwarded address only counts as a different client when it is trusted.
-        let r3 = send(&f, make("203.0.113.2")).await;
-        if trusted {
-            assert_eq!(r3.status(), StatusCode::CREATED);
-        } else {
-            assert_eq!(r3.status(), StatusCode::TOO_MANY_REQUESTS);
-        }
+        assert_forwarded_trust_behavior(&f, trusted, "trust_proxy").await;
     }
 }
 
@@ -647,17 +660,21 @@ async fn hashed_assets_are_cached_for_a_year_images_for_a_week_other_files_for_a
     assert_eq!(resp.headers()["cache-control"], "public, max-age=3600");
 }
 
+async fn assert_unknown_api_routes_404(f: &Fixture) {
+    for uri in ["/api/nope", "/api/jobs/x/y/z", "/api"] {
+        let resp = send(f, get(uri)).await;
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{uri}");
+        assert_eq!(body_json(resp).await["error"]["code"], "not_found");
+    }
+}
+
 #[tokio::test]
 async fn api_unknown_route_is_json_404() {
     let web = tempfile::tempdir().unwrap();
     std::fs::write(web.path().join("index.html"), "<html></html>").unwrap();
     let path = web.path().to_path_buf();
     for f in [setup(), setup_with(move |c| c.web_dir = Some(path))] {
-        for uri in ["/api/nope", "/api/jobs/x/y/z", "/api"] {
-            let resp = send(&f, get(uri)).await;
-            assert_eq!(resp.status(), StatusCode::NOT_FOUND, "{uri}");
-            assert_eq!(body_json(resp).await["error"]["code"], "not_found");
-        }
+        assert_unknown_api_routes_404(&f).await;
     }
 }
 
@@ -668,7 +685,7 @@ async fn disk_full_upload_fails_job_and_closes_upload() {
     let id = create(&f, "House.rvt", &data, 2026, 2025).await;
     // A directory at the input path makes storing the upload fail.
     let job = f.state.store.get(&id.parse().unwrap()).unwrap();
-    std::fs::create_dir_all(f.state.store.input_path(&job)).unwrap();
+    std::fs::create_dir_all(f.state.store.paths().input_path(&job)).unwrap();
     let req = Request::builder()
         .method(Method::PATCH)
         .uri(format!("/api/uploads/{id}"))
@@ -716,33 +733,18 @@ async fn full_disk_budget_is_503_server_full() {
     assert_eq!(body_json(r).await["error"]["code"], "server_full");
 }
 
+fn setup_trusted_proxy_list(list: &str) -> Fixture {
+    setup_with(|c| {
+        c.trust_proxy = true;
+        c.trusted_proxies = vec![list.parse().unwrap()];
+    })
+}
+
 #[tokio::test]
 async fn forwarded_for_honored_only_from_trusted_proxy_list() {
     for (list, honored) in [("10.0.0.1", true), ("10.9.0.0/16", false)] {
-        let f = setup_with(|c| {
-            c.trust_proxy = true;
-            c.trusted_proxies = vec![list.parse().unwrap()];
-        });
-        let make = |forwarded: &str| {
-            let mut req = post_job(&job_body("House.rvt", 10, 2026, 2025));
-            req.headers_mut()
-                .insert("x-forwarded-for", forwarded.parse().unwrap());
-            req
-        };
-        // The test peer is 10.0.0.1.
-        for _ in 0..2 {
-            assert_eq!(
-                send(&f, make("203.0.113.1")).await.status(),
-                StatusCode::CREATED
-            );
-        }
-        let r3 = send(&f, make("203.0.113.2")).await;
-        let want = if honored {
-            StatusCode::CREATED
-        } else {
-            StatusCode::TOO_MANY_REQUESTS
-        };
-        assert_eq!(r3.status(), want, "{list}");
+        let f = setup_trusted_proxy_list(list);
+        assert_forwarded_trust_behavior(&f, honored, list).await;
     }
 }
 
@@ -938,16 +940,20 @@ async fn stats_skip_cancelled_job() {
     let resp = send(&f, delete(&format!("/api/jobs/{id}"))).await;
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     let dir = f.dir.path().join("jobs").join(&id);
-    for _ in 0..100 {
-        if !dir.exists() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    wait_until_dir_gone(&dir).await;
     assert!(!dir.exists());
     let v = stats(&f).await;
     assert_eq!((&v["succeeded"], &v["failed"]), (&json!(0), &json!(0)));
     assert_eq!(v["people"], 0);
+}
+
+async fn wait_until_dir_gone(dir: &std::path::Path) {
+    for _ in 0..100 {
+        if !dir.exists() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 #[tokio::test]
@@ -1186,7 +1192,7 @@ async fn open_report_full_flow_makes_a_report_and_moves_the_counts() {
     let resp = send(&f, get(&format!("/api/jobs/{id}/file"))).await;
     assert_eq!(resp.status(), StatusCode::OK);
     assert_eq!(body_bytes(resp).await, data);
-    assert!(!f.state.store.report_input_path(&job_of(&f, &id)).exists());
+    assert!(!f.state.store.paths().report_input_path(&job_of(&f, &id)).exists());
 
     let after = stats(&f).await;
     assert_eq!(
@@ -1200,14 +1206,12 @@ async fn open_report_full_flow_makes_a_report_and_moves_the_counts() {
     );
 }
 
-#[tokio::test]
-async fn open_report_start_refusals() {
-    let f = setup_with(|c| c.trust_proxy = true);
-    start_workers(&f);
-    let client = "203.0.113.11";
-    let (id, data) = done_from(&f, client).await;
-    let size = data.len();
-
+async fn assert_open_report_consent_and_size_refusals(
+    f: &Fixture,
+    client: &str,
+    id: &str,
+    size: usize,
+) {
     for body in [
         json!({ "size": size }).to_string(),
         json!({ "consent": false, "size": size }).to_string(),
@@ -1215,7 +1219,7 @@ async fn open_report_start_refusals() {
         "not json".to_string(),
     ] {
         let (status, code) =
-            error_code(send_from(&f, client, post_open_report(&id, &body)).await).await;
+            error_code(send_from(f, client, post_open_report(id, &body)).await).await;
         assert_eq!(
             (status, code),
             (StatusCode::UNPROCESSABLE_ENTITY, json!("consent_required")),
@@ -1224,9 +1228,9 @@ async fn open_report_start_refusals() {
     }
     let long = "é".repeat(501);
     let resp = send_from(
-        &f,
+        f,
         client,
-        post_open_report(&id, &open_body(size, Some(&long))),
+        post_open_report(id, &open_body(size, Some(&long))),
     )
     .await;
     assert_eq!(
@@ -1234,9 +1238,9 @@ async fn open_report_start_refusals() {
         (StatusCode::UNPROCESSABLE_ENTITY, json!("note_too_long"))
     );
     let resp = send_from(
-        &f,
+        f,
         client,
-        post_open_report(&id, &open_body(size + 1, None)),
+        post_open_report(id, &open_body(size + 1, None)),
     )
     .await;
     assert_eq!(
@@ -1244,9 +1248,20 @@ async fn open_report_start_refusals() {
         (StatusCode::CONFLICT, json!("size_mismatch"))
     );
     assert!(
-        job_of(&f, &id).open_report.is_none(),
+        job_of(f, id).open_report.is_none(),
         "nothing opened, no byte taken"
     );
+}
+
+#[tokio::test]
+async fn open_report_start_refusals() {
+    let f = setup_with(|c| c.trust_proxy = true);
+    start_workers(&f);
+    let client = "203.0.113.11";
+    let (id, data) = done_from(&f, client).await;
+    let size = data.len();
+
+    assert_open_report_consent_and_size_refusals(&f, client, &id, size).await;
 
     let failed = run_from(&f, client, "fail", "failed").await;
     let resp = send_from(
@@ -1394,47 +1409,57 @@ async fn open_report_needs_disk_budget_for_the_original() {
     );
 }
 
+async fn assert_open_report_incomplete(f: &Fixture, client: &str, id: &str, data: &[u8]) {
+    let resp = send_from(f, client, finish_open_report(id)).await;
+    assert_eq!(
+        error_code(resp).await,
+        (StatusCode::NOT_FOUND, json!("not_found"))
+    );
+    let resp = send_from(
+        f,
+        client,
+        post_open_report(id, &open_body(data.len(), None)),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let resp = send_from(f, client, patch_open_report(id, 0, &data[..3])).await;
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    let resp = send_from(f, client, finish_open_report(id)).await;
+    assert_eq!(
+        error_code(resp).await,
+        (StatusCode::CONFLICT, json!("upload_incomplete"))
+    );
+    let resp = send_from(f, client, patch_open_report(id, 3, &data[3..])).await;
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+}
+
+async fn assert_open_report_size_mismatch(
+    f: &Fixture,
+    client: &str,
+    id: &str,
+    data: &[u8],
+) -> std::path::PathBuf {
+    let path = f.state.store.paths().report_input_path(&job_of(f, id));
+    std::fs::write(&path, [data, b"extra"].concat()).unwrap();
+    let resp = send_from(f, client, finish_open_report(id)).await;
+    assert_eq!(
+        error_code(resp).await,
+        (StatusCode::CONFLICT, json!("size_mismatch"))
+    );
+    assert!(job_of(f, id).open_report.is_none());
+    assert!(!path.exists());
+    assert_eq!(stats(f).await["pending"], 0);
+    path
+}
+
 #[tokio::test]
 async fn open_report_finish_refusals() {
     let f = setup_with(|c| c.trust_proxy = true);
     start_workers(&f);
     let client = "203.0.113.16";
     let (id, data) = done_from(&f, client).await;
-    let resp = send_from(&f, client, finish_open_report(&id)).await;
-    assert_eq!(
-        error_code(resp).await,
-        (StatusCode::NOT_FOUND, json!("not_found"))
-    );
-
-    let resp = send_from(
-        &f,
-        client,
-        post_open_report(&id, &open_body(data.len(), None)),
-    )
-    .await;
-    assert_eq!(resp.status(), StatusCode::CREATED);
-    let resp = send_from(&f, client, patch_open_report(&id, 0, &data[..3])).await;
-    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
-    let resp = send_from(&f, client, finish_open_report(&id)).await;
-    assert_eq!(
-        error_code(resp).await,
-        (StatusCode::CONFLICT, json!("upload_incomplete"))
-    );
-    let resp = send_from(&f, client, patch_open_report(&id, 3, &data[3..])).await;
-    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
-
-    // A file on disk of another size than counted (should never happen) is refused, and the
-    // upload is closed so that the original can be sent again from the start.
-    let path = f.state.store.report_input_path(&job_of(&f, &id));
-    std::fs::write(&path, [&data[..], b"extra"].concat()).unwrap();
-    let resp = send_from(&f, client, finish_open_report(&id)).await;
-    assert_eq!(
-        error_code(resp).await,
-        (StatusCode::CONFLICT, json!("size_mismatch"))
-    );
-    assert!(job_of(&f, &id).open_report.is_none());
-    assert!(!path.exists());
-    assert_eq!(stats(&f).await["pending"], 0);
+    assert_open_report_incomplete(&f, client, &id, &data).await;
+    let path = assert_open_report_size_mismatch(&f, client, &id, &data).await;
     let resp = send_from(
         &f,
         client,
@@ -1514,7 +1539,7 @@ async fn open_report_input_lost_at_finish_reopens_the_upload() {
     };
     open_and_send().await;
     // The job is still done: losing the file is a storage error, never "expired".
-    std::fs::remove_file(f.state.store.report_input_path(&job_of(&f, &id))).unwrap();
+    std::fs::remove_file(f.state.store.paths().report_input_path(&job_of(&f, &id))).unwrap();
     let resp = send_from(&f, client, finish_open_report(&id)).await;
     assert_eq!(
         error_code(resp).await,
@@ -1547,7 +1572,7 @@ async fn open_report_finish_on_an_expired_job_is_410() {
     let resp = send_from(&f, client, patch_open_report(&id, 0, &data)).await;
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     let job_id = job_of(&f, &id).id;
-    f.state.store.expire(&job_id, f.state.clock.now());
+    f.state.store.lifecycle().expire(&job_id, f.state.clock.now());
     let resp = send_from(&f, client, finish_open_report(&id)).await;
     assert_eq!(error_code(resp).await, (StatusCode::GONE, json!("expired")));
     assert!(report_codes(&f).is_empty());
@@ -1633,7 +1658,7 @@ async fn open_report_upload_closed_while_a_report_is_being_written() {
     .await;
     assert_eq!(resp.status(), StatusCode::CREATED);
     // A finish in progress holds the report claim.
-    let claimed = f.state.store.claim_report(
+    let claimed = f.state.store.reports().claim_report(
         &id.parse().unwrap(),
         revit_downgrade_server::jobs::ReportKind::DoesNotOpen,
     );
@@ -1663,7 +1688,7 @@ async fn open_report_storage_error_keeps_the_job_done() {
     assert_eq!(resp.status(), StatusCode::CREATED);
     let resp = send_from(&f, client, patch_open_report(&id, 0, &data[..4])).await;
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
-    let path = f.state.store.report_input_path(&job_of(&f, &id));
+    let path = f.state.store.paths().report_input_path(&job_of(&f, &id));
     assert!(path.is_file());
     // A directory in place of the partial file makes the next write fail.
     std::fs::remove_file(&path).unwrap();
@@ -1758,7 +1783,7 @@ async fn refused_open_reports_leave_the_counts_alone() {
     assert!(
         f.state
             .store
-            .expire(&expiring.parse().unwrap(), f.state.clock.now())
+            .lifecycle().expire(&expiring.parse().unwrap(), f.state.clock.now())
     );
     let resp = send_from(&f, client, finish_open_report(&expiring)).await;
     assert_eq!(resp.status(), StatusCode::GONE);
@@ -1886,7 +1911,7 @@ async fn deleting_a_report_of_an_unknown_or_expired_job_is_refused() {
     let id = run_from(&f, "203.0.113.1", "fail", "failed").await;
     let (_, dir) = report_of(&f, &id).await;
     let now = f.state.clock.now();
-    f.state.store.expire(&id.parse().unwrap(), now);
+    f.state.store.lifecycle().expire(&id.parse().unwrap(), now);
     let resp = send(&f, delete(&report_uri(&id))).await;
     assert_eq!(error_code(resp).await, (StatusCode::GONE, json!("expired")));
     assert!(dir.is_dir());
@@ -2030,7 +2055,7 @@ async fn an_unreadable_file_waits_for_a_check_and_counts_nothing() {
         assert!(v["expires_at"].is_string());
         // The file stays in the job for a confirmed conversion; nothing is kept or counted.
         let job = job_of(&f, &id);
-        assert!(f.state.store.input_path(&job).is_file());
+        assert!(f.state.store.paths().input_path(&job).is_file());
         assert!(report_codes(&f).is_empty());
         assert_eq!(stats(&f).await, zero_stats(&f));
         let lines = error_lines(&f);
@@ -2107,7 +2132,7 @@ async fn leaving_a_file_that_needs_a_check_counts_nothing() {
     let f = setup();
     start_workers(&f);
     let id = run_from(&f, "203.0.113.1", "unreadable", "needs_check").await;
-    let dir = f.state.store.job_dir(&job_of(&f, &id));
+    let dir = f.state.store.paths().job_dir(&job_of(&f, &id));
     let resp = send(&f, delete(&format!("/api/jobs/{id}"))).await;
     assert_eq!(resp.status(), StatusCode::NO_CONTENT);
     assert!(!dir.exists());

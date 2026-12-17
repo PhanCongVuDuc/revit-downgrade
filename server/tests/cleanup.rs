@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 mod common;
 
 use axum::Router;
@@ -70,18 +72,18 @@ fn new_job(f: &Fixture, last: u8) -> Job {
 /// A job that is queued with its input on disk.
 fn queued_job(f: &Fixture, last: u8) -> Job {
     let job = new_job(f, last);
-    std::fs::write(f.state.store.input_path(&job), b"input bytes").unwrap();
-    f.state.store.mark_uploaded(&job.id);
+    std::fs::write(f.state.store.paths().input_path(&job), b"input bytes").unwrap();
+    f.state.store.uploads().mark_uploaded(&job.id);
     job
 }
 
 /// A job that ran and failed: input and log are on disk.
 fn failed_job(f: &Fixture, last: u8) -> Job {
     let job = queued_job(f, last);
-    let running = f.state.store.take_next().unwrap();
+    let running = f.state.store.registry().take_next().unwrap();
     assert_eq!(running.id, job.id);
-    std::fs::write(f.state.store.log_path(&job), b"{\"type\":\"run\"}\n").unwrap();
-    f.state.store.finish(
+    std::fs::write(f.state.store.paths().log_path(&job), b"{\"type\":\"run\"}\n").unwrap();
+    f.state.store.registry().finish(
         &job.id,
         Err((ErrorKind::Failed, "The conversion failed.".into())),
     );
@@ -90,10 +92,10 @@ fn failed_job(f: &Fixture, last: u8) -> Job {
 
 fn done_job(f: &Fixture, last: u8) -> Job {
     let job = queued_job(f, last);
-    f.state.store.take_next().unwrap();
-    std::fs::remove_file(f.state.store.input_path(&job)).unwrap();
-    std::fs::write(f.state.store.output_path(&job), b"output bytes").unwrap();
-    f.state.store.finish(&job.id, Ok(Vec::new()));
+    f.state.store.registry().take_next().unwrap();
+    std::fs::remove_file(f.state.store.paths().input_path(&job)).unwrap();
+    std::fs::write(f.state.store.paths().output_path(&job), b"output bytes").unwrap();
+    f.state.store.registry().finish(&job.id, Ok(Vec::new()));
     f.state.store.get(&job.id).unwrap()
 }
 
@@ -150,7 +152,7 @@ fn waiting_upload_removed_after_1h() {
     advance(&f, 1);
     run_sweep(&f);
     assert!(f.state.store.get(&job.id).is_none());
-    assert!(!f.state.store.job_dir(&job).exists());
+    assert!(!f.state.store.paths().job_dir(&job).exists());
 }
 
 #[tokio::test]
@@ -164,7 +166,7 @@ async fn done_output_removed_after_2h_then_410() {
     advance(&f, 1);
     run_sweep(&f);
     assert_eq!(f.state.store.get(&job.id).unwrap().state, JobState::Expired);
-    assert!(!f.state.store.job_dir(&job).exists());
+    assert!(!f.state.store.paths().job_dir(&job).exists());
     assert_eq!(
         send(&f, get(&format!("/api/jobs/{id}"))).await.status(),
         StatusCode::GONE
@@ -190,11 +192,11 @@ fn failed_input_removed_after_15_min_without_consent() {
     let job = failed_job(&f, 1);
     advance(&f, 15 * 60);
     run_sweep(&f);
-    assert!(f.state.store.input_path(&job).exists());
+    assert!(f.state.store.paths().input_path(&job).exists());
     advance(&f, 1);
     run_sweep(&f);
     assert_eq!(f.state.store.get(&job.id).unwrap().state, JobState::Expired);
-    assert!(!f.state.store.job_dir(&job).exists());
+    assert!(!f.state.store.paths().job_dir(&job).exists());
 }
 
 #[test]
@@ -204,14 +206,14 @@ fn cancelled_stray_job_removed() {
     f.state.store.cancel(&job.id);
     run_sweep(&f);
     assert!(f.state.store.get(&job.id).is_none());
-    assert!(!f.state.store.job_dir(&job).exists());
+    assert!(!f.state.store.paths().job_dir(&job).exists());
 }
 
 #[test]
 fn queued_and_running_untouched_by_sweep() {
     let f = setup();
     let running = queued_job(&f, 1);
-    f.state.store.take_next().unwrap();
+    f.state.store.registry().take_next().unwrap();
     let queued = queued_job(&f, 2);
     advance(&f, 30 * 24 * 3600);
     run_sweep(&f);
@@ -223,8 +225,8 @@ fn queued_and_running_untouched_by_sweep() {
         f.state.store.get(&queued.id).unwrap().state,
         JobState::Queued
     );
-    assert!(f.state.store.input_path(&running).exists());
-    assert!(f.state.store.input_path(&queued).exists());
+    assert!(f.state.store.paths().input_path(&running).exists());
+    assert!(f.state.store.paths().input_path(&queued).exists());
 }
 
 #[test]
@@ -248,7 +250,7 @@ fn startup_wipes_jobs_dir() {
 fn cancelled_running_job_left_for_worker() {
     let f = setup();
     let job = queued_job(&f, 1);
-    f.state.store.take_next().unwrap();
+    f.state.store.registry().take_next().unwrap();
     f.state.store.cancel(&job.id);
     assert_eq!(
         f.state.store.get(&job.id).unwrap().state,
@@ -257,7 +259,7 @@ fn cancelled_running_job_left_for_worker() {
     advance(&f, 24 * 3600);
     run_sweep(&f);
     assert!(f.state.store.get(&job.id).is_some());
-    assert!(f.state.store.input_path(&job).exists());
+    assert!(f.state.store.paths().input_path(&job).exists());
 }
 
 #[test]
@@ -284,7 +286,7 @@ fn expired_job_dir_retried() {
     run_sweep(&f);
     assert_eq!(f.state.store.get(&job.id).unwrap().state, JobState::Expired);
     // Pretend the first delete failed: the directory is back.
-    let dir = f.state.store.job_dir(&job);
+    let dir = f.state.store.paths().job_dir(&job);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("out.rvt"), b"left over").unwrap();
     run_sweep(&f);
@@ -301,7 +303,7 @@ fn live_job_dirs_untouched() {
     let queued = queued_job(&f, 2);
     run_sweep(&f);
     for job in [&waiting, &queued, &failed, &done] {
-        assert!(f.state.store.job_dir(job).is_dir(), "{:?}", job.state);
+        assert!(f.state.store.paths().job_dir(job).is_dir(), "{:?}", job.state);
     }
 }
 
@@ -311,7 +313,7 @@ fn slow_upload_survives_while_data_arrives() {
     let job = new_job(&f, 1);
     for _ in 0..3 {
         advance(&f, 50 * 60);
-        f.state.store.add_received(&job.id, 1);
+        f.state.store.uploads().add_received(&job.id, 1);
         run_sweep(&f);
         assert!(f.state.store.get(&job.id).is_some());
     }
@@ -325,10 +327,10 @@ fn sweep_prunes_old_client_history() {
     let f = setup();
     let job = new_job(&f, 1);
     f.state.store.remove(&job.id);
-    assert_eq!(f.state.store.history_len(), 1);
+    assert_eq!(f.state.store.lifecycle().history_len(), 1);
     advance(&f, 3600);
     run_sweep(&f);
-    assert_eq!(f.state.store.history_len(), 0);
+    assert_eq!(f.state.store.lifecycle().history_len(), 0);
 }
 
 #[tokio::test]
@@ -374,9 +376,9 @@ async fn idle_open_report_closed_by_sweep() {
     let id = job.id.to_string();
     let resp = send(&f, post_open_report(&id, job.size)).await;
     assert_eq!(resp.status(), StatusCode::CREATED);
-    let partial = f.state.store.report_input_path(&job);
+    let partial = f.state.store.paths().report_input_path(&job);
     std::fs::write(&partial, b"part").unwrap();
-    f.state.store.open_report_add_received(&job.id, 4);
+    f.state.store.uploads().open_report_add_received(&job.id, 4);
     advance(&f, 3600);
     run_sweep(&f);
     assert!(f.state.store.get(&job.id).unwrap().open_report.is_some());
@@ -386,7 +388,7 @@ async fn idle_open_report_closed_by_sweep() {
     assert_eq!(after.state, JobState::Done);
     assert!(after.open_report.is_none());
     assert!(!partial.exists());
-    assert!(f.state.store.output_path(&job).is_file());
+    assert!(f.state.store.paths().output_path(&job).is_file());
 }
 
 // Reports and the numbers.
@@ -523,8 +525,8 @@ fn a_sweep_prunes_the_error_log() {
 async fn a_job_left_waiting_for_a_check_is_removed_after_1h_and_counts_nothing() {
     let f = setup();
     let job = queued_job(&f, 1);
-    f.state.store.take_next().unwrap();
-    assert!(f.state.store.finish_needs_check(&job.id, true));
+    f.state.store.registry().take_next().unwrap();
+    assert!(f.state.store.registry().finish_needs_check(&job.id, true));
     let before = f.state.stats.snapshot().unwrap();
     advance(&f, 3600);
     run_sweep(&f);
@@ -532,11 +534,11 @@ async fn a_job_left_waiting_for_a_check_is_removed_after_1h_and_counts_nothing()
         f.state.store.get(&job.id).unwrap().state,
         JobState::NeedsCheck
     );
-    assert!(f.state.store.input_path(&job).is_file());
+    assert!(f.state.store.paths().input_path(&job).is_file());
     advance(&f, 1);
     run_sweep(&f);
     assert_eq!(f.state.store.get(&job.id).unwrap().state, JobState::Expired);
-    assert!(!f.state.store.job_dir(&job).exists());
+    assert!(!f.state.store.paths().job_dir(&job).exists());
     let resp = send(&f, get(&format!("/api/jobs/{}", job.id))).await;
     assert_eq!(resp.status(), StatusCode::GONE);
     let after = f.state.stats.snapshot().unwrap();

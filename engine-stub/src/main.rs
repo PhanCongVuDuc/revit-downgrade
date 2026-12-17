@@ -311,6 +311,14 @@ fn downgrade(input: &Path, to: u32, out: &Path, log: &Path) {
     }
 }
 
+fn print_capabilities() {
+    let mut pairs = Vec::new();
+    for from in (MIN_YEAR + 1..=MAX_YEAR).rev() {
+        pairs.extend(targets(from).into_iter().map(|to| json!([from, to])));
+    }
+    println!("{}", json!({"pairs": pairs}));
+}
+
 fn main() {
     let cli = Cli::parse();
     if cli.version {
@@ -318,15 +326,7 @@ fn main() {
         return;
     }
     match cli.command {
-        Some(Cmd::Capabilities { .. }) => {
-            let mut pairs = Vec::new();
-            for from in (MIN_YEAR + 1..=MAX_YEAR).rev() {
-                for to in targets(from) {
-                    pairs.push(json!([from, to]));
-                }
-            }
-            println!("{}", json!({"pairs": pairs}));
-        }
+        Some(Cmd::Capabilities { .. }) => print_capabilities(),
         Some(Cmd::Probe { file, json }) => probe(&file, json),
         Some(Cmd::Downgrade {
             input,

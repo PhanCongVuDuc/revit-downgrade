@@ -3,25 +3,25 @@ import { computed, nextTick, onMounted, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
-import { pairPath, type Pair } from '@/shared/catalog/pairs';
+import type { Pair } from '@/shared/catalog/pairs';
 import { useLocalePath } from '@/shared/locale/localePath';
-import { SITE_NAME, usePageMeta } from '@/shared/seo/pageMeta';
-import { authorNode, breadcrumbNode, graph, webApplicationNode, websiteNode } from '@/shared/seo/structuredData';
+import { usePageMeta } from '@/shared/seo/pageMeta';
 
-import AddFile from './components/AddFile.vue';
-import ErrorPanel from './components/ErrorPanel.vue';
-import FailurePanel from './components/FailurePanel.vue';
-import FaqSection from './components/FaqSection.vue';
-import FileSummary from './components/FileSummary.vue';
-import GuideLinks from './components/GuideLinks.vue';
-import GuideSections from './components/GuideSections.vue';
-import NeedsCheckPanel from './components/NeedsCheckPanel.vue';
-import PairDetails from './components/PairDetails.vue';
-import PairLinks from './components/PairLinks.vue';
-import ProgressPanel from './components/ProgressPanel.vue';
-import ResultPanel from './components/ResultPanel.vue';
-import SupportNote from './components/SupportNote.vue';
-import UsageStats from './components/UsageStats.vue';
+import PairDetails from './components/details/PairDetails.vue';
+import PairLinks from './components/details/PairLinks.vue';
+import FaqSection from './components/guide/FaqSection.vue';
+import GuideLinks from './components/guide/GuideLinks.vue';
+import GuideSections from './components/guide/GuideSections.vue';
+import SupportNote from './components/guide/SupportNote.vue';
+import AddFile from './components/intake/AddFile.vue';
+import FileSummary from './components/intake/FileSummary.vue';
+import UsageStats from './components/intake/UsageStats.vue';
+import ErrorPanel from './components/status/ErrorPanel.vue';
+import FailurePanel from './components/status/FailurePanel.vue';
+import NeedsCheckPanel from './components/status/NeedsCheckPanel.vue';
+import ProgressPanel from './components/status/ProgressPanel.vue';
+import ResultPanel from './components/status/ResultPanel.vue';
+import { buildConvertPageMeta } from './convertPageMeta';
 import { formatBytes } from './format';
 import { useConvertStore } from './stores/convertStore';
 
@@ -38,54 +38,16 @@ const pair = computed<Pair | null>(() =>
 );
 const heading = computed(() => (pair.value ? t('convert.pairPage.title', { ...pair.value }) : t('convert.title')));
 
-/** The parts of the app's structured data written in the page's language. */
-function appText() {
-  return {
-    inLanguage: locale.value,
-    operatingSystem: t('convert.schema.operatingSystem'),
-    browserRequirements: t('convert.schema.browserRequirements'),
-  };
-}
-
-usePageMeta(() => {
-  if (route.name === 'job') {
-    // A job's address belongs to one visitor; it is never a page to find in search.
-    return { title: t('convert.pageTitle'), description: t('convert.description'), path: route.path, noindex: true };
-  }
-  if (pair.value) {
-    const path = lp(pairPath(pair.value));
-    const description = t('convert.pairPage.description', { ...pair.value });
-    return {
-      title: t('convert.pairPage.pageTitle', { ...pair.value }),
-      description,
-      path,
-      jsonLd: [
-        graph(
-          authorNode(),
-          websiteNode(t('convert.description'), locale.value),
-          webApplicationNode({ name: t('convert.pairPage.title', { ...pair.value }), description, path, ...appText() }),
-          breadcrumbNode([
-            { name: SITE_NAME, path: lp('/') },
-            { name: t('convert.pairs.link', { ...pair.value }), path },
-          ]),
-        ),
-      ],
-    };
-  }
-  const description = t('convert.description');
-  return {
-    title: t('convert.pageTitle'),
-    description,
-    path: lp('/'),
-    jsonLd: [
-      graph(
-        authorNode(),
-        websiteNode(description, locale.value),
-        webApplicationNode({ name: SITE_NAME, description, path: lp('/'), ...appText() }),
-      ),
-    ],
-  };
-});
+usePageMeta(() =>
+  buildConvertPageMeta({
+    routeName: route.name,
+    routePath: route.path,
+    pair: pair.value,
+    locale: locale.value,
+    t,
+    lp,
+  }),
+);
 
 watch(
   () => [store.phase, pair.value?.to] as const,

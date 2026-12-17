@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 mod common;
 
 use axum::Router;
@@ -135,7 +137,7 @@ async fn patch_two_chunks_then_queued() {
     let after = f.state.store.get(&job.id).unwrap();
     assert_eq!(after.state, JobState::Queued);
     assert_eq!(
-        std::fs::read(f.state.store.input_path(&after)).unwrap(),
+        std::fs::read(f.state.store.paths().input_path(&after)).unwrap(),
         b"helloworld"
     );
     // Further data is refused once the upload is complete.
@@ -320,19 +322,7 @@ async fn concurrent_patch_for_same_upload_is_409_busy() {
         .unwrap();
     let app = f.app.clone();
     let first = tokio::spawn(async move { app.oneshot(req).await.unwrap() });
-    // Wait until the first chunk has landed, then race a second request.
-    for _ in 0..100 {
-        let r = f
-            .app
-            .clone()
-            .oneshot(simple(Method::HEAD, &id))
-            .await
-            .unwrap();
-        if hdr(&r, "upload-offset").as_deref() == Some("3") {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
+    wait_for_upload_offset(&f, &id, "3").await;
     let second = f
         .app
         .clone()
@@ -346,13 +336,28 @@ async fn concurrent_patch_for_same_upload_is_409_busy() {
     assert_eq!(hdr(&first, "upload-offset").as_deref(), Some("3"));
 }
 
+async fn wait_for_upload_offset(f: &Fixture, id: &str, want: &str) {
+    for _ in 0..100 {
+        let r = f
+            .app
+            .clone()
+            .oneshot(simple(Method::HEAD, id))
+            .await
+            .unwrap();
+        if hdr(&r, "upload-offset").as_deref() == Some(want) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
 #[tokio::test]
 async fn patch_write_error_returns_507_and_removes_partial() {
     let f = setup();
     let job = make_job(&f, 10);
     let id = job.id.to_string();
     // A directory at the input path makes opening the file for writing fail.
-    let input = f.state.store.input_path(&job);
+    let input = f.state.store.paths().input_path(&job);
     std::fs::create_dir_all(&input).unwrap();
     let r = f
         .app
@@ -374,7 +379,7 @@ async fn head_on_closed_upload_is_409_and_on_removed_upload_404() {
     // Disk full: the job fails and HEAD says the upload is closed rather than a stale offset.
     let job = make_job(&f, 10);
     let id = job.id.to_string();
-    std::fs::create_dir_all(f.state.store.input_path(&job)).unwrap();
+    std::fs::create_dir_all(f.state.store.paths().input_path(&job)).unwrap();
     let r = f
         .app
         .clone()

@@ -7,3 +7,21 @@ version = "0.1.0"
 rust-version = "1.99"
 edition = "2024"
 license = "MIT"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+dead_code = "deny"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+cognitive_complexity = "deny"
+too_many_arguments = "deny"
+too_many_lines = "deny"
+excessive_nesting = "deny"
+match_same_arms = "deny"
+ifs_same_cond = "deny"
+todo = "deny"
+dbg_macro = "deny"

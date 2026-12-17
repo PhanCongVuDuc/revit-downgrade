@@ -1,18 +1,17 @@
+//! HTTP server library for Revit version downgrade jobs, uploads, reports, and usage stats.
+
 pub mod api;
-pub mod cleanup;
-pub mod clock;
-pub mod config;
 pub mod desktop_reports;
+pub mod domain;
 pub mod engine;
-pub mod errors;
-pub mod eta;
+pub mod infrastructure;
 pub mod jobs;
-pub mod model;
 pub mod reports;
 pub mod stats;
-pub mod upload;
-pub mod web;
 pub mod worker;
+
+pub use domain::{clock, eta, model};
+pub use infrastructure::{cleanup, config, errors, upload, web};
 
 use axum::Router;
 use axum::extract::{MatchedPath, Request};

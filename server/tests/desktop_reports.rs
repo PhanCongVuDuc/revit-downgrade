@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 mod common;
 
 use axum::body::Body;
@@ -134,6 +136,11 @@ async fn failed_report_streams_commits_preserves_privacy_and_deletes_by_token() 
 
     // Verify stored files and privacy of meta.json
     let report_dir = dir.path().join("reports").join(code);
+    assert_failed_report_files(&report_dir, input_bytes, log_bytes);
+    assert_delete_by_token_flow(&router, code, delete_token, &report_dir).await;
+}
+
+fn assert_failed_report_files(report_dir: &std::path::Path, input_bytes: &[u8], log_bytes: &[u8]) {
     assert_eq!(
         std::fs::read(report_dir.join("input.rvt")).unwrap(),
         input_bytes
@@ -150,10 +157,16 @@ async fn failed_report_streams_commits_preserves_privacy_and_deletes_by_token() 
     assert_eq!(meta["year"], 2026);
     assert_eq!(meta["target"], 2024);
     assert_eq!(meta["note"], "Failed during step 2025 -> 2024");
+}
 
-    // Wrong delete token -> 403
+async fn assert_delete_by_token_flow(
+    router: &axum::Router,
+    code: &str,
+    delete_token: &str,
+    report_dir: &std::path::Path,
+) {
     let (del_bad, _) = send(
-        &router,
+        router,
         Request::builder()
             .method(Method::DELETE)
             .uri(format!("/api/desktop-reports/{code}"))
@@ -165,9 +178,8 @@ async fn failed_report_streams_commits_preserves_privacy_and_deletes_by_token() 
     assert_eq!(del_bad, StatusCode::FORBIDDEN);
     assert!(report_dir.is_dir());
 
-    // Valid delete token -> 204 and directory removed
     let (del_ok, _) = send(
-        &router,
+        router,
         Request::builder()
             .method(Method::DELETE)
             .uri(format!("/api/desktop-reports/{code}"))
@@ -179,9 +191,8 @@ async fn failed_report_streams_commits_preserves_privacy_and_deletes_by_token() 
     assert_eq!(del_ok, StatusCode::NO_CONTENT);
     assert!(!report_dir.exists());
 
-    // Deleting again -> 404
     let (del_missing, _) = send(
-        &router,
+        router,
         Request::builder()
             .method(Method::DELETE)
             .uri(format!("/api/desktop-reports/{code}"))

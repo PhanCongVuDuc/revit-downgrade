@@ -4,7 +4,9 @@ import vitest from '@vitest/eslint-plugin';
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
 import skipFormatting from 'eslint-config-prettier/flat';
 import boundaries from 'eslint-plugin-boundaries';
+import importX from 'eslint-plugin-import-x';
 import playwright from 'eslint-plugin-playwright';
+import sonarjs from 'eslint-plugin-sonarjs';
 import testingLibrary from 'eslint-plugin-testing-library';
 import unicorn from 'eslint-plugin-unicorn';
 import pluginVue from 'eslint-plugin-vue';
@@ -24,8 +26,30 @@ export default defineConfigWithVueTs(
   vueTsConfigs.strictTypeChecked,
   {
     name: 'revit-downgrade/code',
+    plugins: { sonarjs, 'import-x': importX },
+    settings: {
+      'import-x/resolver': {
+        typescript: {
+          alwaysTryTypes: true,
+          project: join(import.meta.dirname, 'tsconfig.app.json'),
+        },
+      },
+    },
     rules: {
+      'max-lines-per-function': ['error', { max: 80, skipBlankLines: false, skipComments: false }],
+      'max-classes-per-file': ['error', 1],
+      'max-depth': ['error', 3],
+      'max-params': ['error', 5],
+      complexity: ['error', 15],
+      'no-empty': 'error',
+      'sonarjs/cognitive-complexity': ['error', 15],
+      'sonarjs/max-switch-cases': ['error', 10],
+      'sonarjs/no-identical-functions': 'error',
+      'sonarjs/no-all-duplicated-branches': 'error',
+      '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+      'import-x/no-cycle': 'error',
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
       '@typescript-eslint/no-non-null-assertion': 'error',
       'no-nested-ternary': 'error',
@@ -39,6 +63,21 @@ export default defineConfigWithVueTs(
       'vue/require-explicit-emits': 'error',
       'vue/no-unused-refs': 'error',
       'vue/no-v-html': 'error',
+    },
+  },
+  {
+    name: 'revit-downgrade/file-size-ts',
+    files: ['src/**/*.ts'],
+    ignores: TEST_FILES,
+    rules: {
+      'max-lines': ['error', { max: 350, skipBlankLines: false, skipComments: false }],
+    },
+  },
+  {
+    name: 'revit-downgrade/file-size-vue',
+    files: ['src/**/*.vue'],
+    rules: {
+      'max-lines': ['error', { max: 300, skipBlankLines: false, skipComments: false }],
     },
   },
   // checkDirectories is off because folders are kebab-case while files are camelCase or PascalCase.
@@ -63,6 +102,10 @@ export default defineConfigWithVueTs(
     rules: {
       // A test file is named after the file it tests, which is PascalCase for a component.
       'unicorn/filename-case': ['error', { cases: { camelCase: true, pascalCase: true }, checkDirectories: false }],
+      'max-lines': 'off',
+      'max-lines-per-function': 'off',
+      'max-classes-per-file': 'off',
+      'sonarjs/no-identical-functions': 'off',
     },
   },
   // Import boundaries:

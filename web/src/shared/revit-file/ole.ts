@@ -2,17 +2,9 @@
 // only, so a 1 GiB model costs a few kilobytes of reads. Layout per [MS-CFB]: a 512-byte header, a FAT located through the
 // DIFAT, a directory of 128-byte entries, and a mini stream (64-byte sectors, own MiniFAT) for streams under the cutoff.
 
-export type OleErrorCode = 'not_ole' | 'unreadable' | 'not_found';
+import { OleError, type OleErrorCode } from './oleError';
 
-export class OleError extends Error {
-  readonly code: OleErrorCode;
-
-  constructor(code: OleErrorCode, message: string) {
-    super(message);
-    this.name = 'OleError';
-    this.code = code;
-  }
-}
+export { OleError, type OleErrorCode };
 
 const SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const HEADER_SIZE = 512;
@@ -240,10 +232,10 @@ class OleReader {
       const view = await this.readSector(sector);
       for (let offset = 0; offset < this.sectorSize; offset += DIRECTORY_ENTRY_SIZE) {
         const entry = parseEntry(view, offset, major);
+        if (root === null && entry.type !== TYPE_ROOT) {
+          unreadable('the first directory entry is not the root');
+        }
         if (root === null) {
-          if (entry.type !== TYPE_ROOT) {
-            unreadable('the first directory entry is not the root');
-          }
           root = entry;
         } else if (entry.type === TYPE_STREAM && entry.name === name) {
           return { root, entry };

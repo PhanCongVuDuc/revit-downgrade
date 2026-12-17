@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 mod common;
 
 use revit_downgrade_server::AppState;
@@ -55,12 +57,12 @@ fn queue_job_with(
         )
         .unwrap();
     common::write_marker(
-        &f.state.store.job_dir(&job),
+        &f.state.store.paths().job_dir(&job),
         "rvt",
         mode,
         Some(content_year),
     );
-    f.state.store.mark_uploaded(&job.id);
+    f.state.store.uploads().mark_uploaded(&job.id);
     job
 }
 
@@ -124,9 +126,9 @@ async fn ok_job_done_input_deleted_output_kept() {
         done.expires_at.unwrap() - done.finished_at.unwrap(),
         chrono::Duration::hours(2)
     );
-    assert!(!f.state.store.input_path(&job).exists());
-    assert!(f.state.store.output_path(&job).exists());
-    assert!(f.state.store.log_path(&job).exists());
+    assert!(!f.state.store.paths().input_path(&job).exists());
+    assert!(f.state.store.paths().output_path(&job).exists());
+    assert!(f.state.store.paths().log_path(&job).exists());
 }
 
 #[tokio::test]
@@ -139,8 +141,8 @@ async fn failed_job_stays_15_min_and_its_input_moves_to_a_report() {
     let err = failed.error.unwrap();
     assert_eq!(err.kind, ErrorKind::Failed);
     assert_eq!(err.message, "The conversion failed.");
-    assert!(!f.state.store.input_path(&job).exists());
-    assert!(!f.state.store.output_path(&job).exists());
+    assert!(!f.state.store.paths().input_path(&job).exists());
+    assert!(!f.state.store.paths().output_path(&job).exists());
     let left = failed.expires_at.unwrap() - failed.finished_at.unwrap();
     assert_eq!(left.num_minutes(), 15);
 }
@@ -155,7 +157,7 @@ async fn mismatch_when_probe_year_differs() {
     let err = failed.error.unwrap();
     assert_eq!(err.kind, ErrorKind::Mismatch);
     assert_eq!(err.message, "The file is not what the browser reported.");
-    assert!(f.state.store.input_path(&job).exists());
+    assert!(f.state.store.paths().input_path(&job).exists());
 }
 
 #[tokio::test]
@@ -183,7 +185,16 @@ async fn target_not_offered_is_refused() {
         err.message,
         "This conversion is not supported for this file."
     );
-    assert!(!f.state.store.output_path(&job).exists());
+    assert!(!f.state.store.paths().output_path(&job).exists());
+}
+
+async fn wait_until_removed(f: &Fixture, id: &JobId) {
+    for _ in 0..200 {
+        if f.state.store.get(id).is_none() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 }
 
 #[tokio::test]
@@ -191,27 +202,20 @@ async fn cancel_running_job_kills_and_deletes() {
     let f = setup();
     start(&f, 1);
     let job = queue_job(&f, 1, 2026, 2024, "hang", 2026);
-    let pid_file = f.state.store.output_path(&job).with_extension("rvt.pid");
+    let pid_file = f.state.store.paths().output_path(&job).with_extension("rvt.pid");
     let pid = common::wait_for_pid(&pid_file).await;
     f.state.store.cancel(&job.id);
-    for _ in 0..200 {
-        if f.state.store.get(&job.id).is_none() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    wait_until_removed(&f, &job.id).await;
     assert!(f.state.store.get(&job.id).is_none());
-    assert!(!f.state.store.job_dir(&job).exists());
+    assert!(!f.state.store.paths().job_dir(&job).exists());
     assert!(!common::process_alive(pid));
 }
 
 #[tokio::test]
 async fn cancel_queued_job_never_runs() {
     let f = setup();
-    // Token cancelled but state left Queued: a worker that takes it must drop it without running the engine.
     let job = queue_job(&f, 1, 2026, 2024, "ok", 2026);
     job.cancel.cancel();
-    // The engine path does not exist, so any attempt to start it would fail the job instead of removing it.
     let missing = Arc::new(Engine::new(f._dir.path().join("no-such-engine")));
     spawn_workers(
         1,
@@ -222,14 +226,9 @@ async fn cancel_queued_job_never_runs() {
         f.state.errors.clone(),
         f.state.engine_version.clone(),
     );
-    for _ in 0..200 {
-        if f.state.store.get(&job.id).is_none() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    wait_until_removed(&f, &job.id).await;
     assert!(f.state.store.get(&job.id).is_none());
-    assert!(!f.state.store.job_dir(&job).exists());
+    assert!(!f.state.store.paths().job_dir(&job).exists());
 }
 
 #[tokio::test]
@@ -239,8 +238,8 @@ async fn two_workers_run_two_jobs() {
     let b = queue_job(&f, 2, 2026, 2024, "hang", 2026);
     start(&f, 2);
     // Both hang, so both only get going if two workers run concurrently.
-    common::wait_for_pid(&f.state.store.output_path(&a).with_extension("rvt.pid")).await;
-    common::wait_for_pid(&f.state.store.output_path(&b).with_extension("rvt.pid")).await;
+    common::wait_for_pid(&f.state.store.paths().output_path(&a).with_extension("rvt.pid")).await;
+    common::wait_for_pid(&f.state.store.paths().output_path(&b).with_extension("rvt.pid")).await;
     assert_eq!(f.state.store.get(&a.id).unwrap().state, JobState::Running);
     assert_eq!(f.state.store.get(&b.id).unwrap().state, JobState::Running);
     f.state.store.cancel(&a.id);
@@ -255,9 +254,9 @@ async fn success_without_output_is_a_failure() {
     let failed = wait_terminal(&f, &job.id).await;
     assert_eq!(failed.state, JobState::Failed);
     assert_eq!(failed.error.clone().unwrap().kind, ErrorKind::Failed);
-    assert!(!f.state.store.output_path(&job).exists());
+    assert!(!f.state.store.paths().output_path(&job).exists());
     assert!(failed.report_code.is_some(), "input kept in a report");
-    assert!(!f.state.store.input_path(&job).exists());
+    assert!(!f.state.store.paths().input_path(&job).exists());
 }
 
 #[tokio::test]
@@ -266,7 +265,7 @@ async fn done_job_records_its_output_size() {
     start(&f, 1);
     let job = queue_job(&f, 1, 2026, 2024, "ok", 2026);
     let done = wait_terminal(&f, &job.id).await;
-    let on_disk = std::fs::metadata(f.state.store.output_path(&job))
+    let on_disk = std::fs::metadata(f.state.store.paths().output_path(&job))
         .unwrap()
         .len();
     assert!(on_disk > 0);
@@ -344,7 +343,7 @@ async fn each_failure_kind_is_kept_before_the_job_shows_failed() {
         assert_eq!(report_dirs(&f), std::slice::from_ref(&code));
         let dir = f.state.reports.dir().join(&code);
         assert!(dir.join("input.rvt").is_file(), "{mode}");
-        assert!(!f.state.store.input_path(&job).exists(), "{mode}");
+        assert!(!f.state.store.paths().input_path(&job).exists(), "{mode}");
         let m = meta(&f, &code);
         assert_eq!(m["error_kind"], kind.as_str());
         assert_eq!(m["year"], 2026);
@@ -383,7 +382,7 @@ async fn a_failure_with_a_log_keeps_the_log() {
     let f = setup();
     start(&f, 1);
     let job = queue_job(&f, 1, 2026, 2024, "fail", 2026);
-    std::fs::write(f.state.store.log_path(&job), b"{}\n").unwrap();
+    std::fs::write(f.state.store.paths().log_path(&job), b"{}\n").unwrap();
     let failed = wait_terminal(&f, &job.id).await;
     let code = failed.report_code.expect("a report code");
     assert!(f.state.reports.dir().join(code).join("log.jsonl").is_file());
@@ -399,7 +398,7 @@ async fn refused_and_mismatched_files_are_not_kept() {
         let failed = wait_terminal(&f, &job.id).await;
         assert_eq!(failed.report_code, None);
         assert!(!failed.report_owned);
-        assert!(f.state.store.input_path(&job).exists());
+        assert!(f.state.store.paths().input_path(&job).exists());
     }
     assert!(report_dirs(&f).is_empty());
     assert_eq!(tally(&f), (0, 0, 0));
@@ -410,15 +409,10 @@ async fn a_cancelled_job_is_not_kept() {
     let f = setup();
     start(&f, 1);
     let job = queue_job(&f, 1, 2026, 2024, "hang", 2026);
-    let pid_file = f.state.store.output_path(&job).with_extension("rvt.pid");
+    let pid_file = f.state.store.paths().output_path(&job).with_extension("rvt.pid");
     common::wait_for_pid(&pid_file).await;
     f.state.store.cancel(&job.id);
-    for _ in 0..200 {
-        if f.state.store.get(&job.id).is_none() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    wait_until_removed(&f, &job.id).await;
     assert!(f.state.store.get(&job.id).is_none());
     assert!(report_dirs(&f).is_empty());
     assert_eq!(tally(&f), (0, 0, 0));
@@ -438,7 +432,7 @@ async fn the_same_file_on_the_same_build_is_kept_once() {
     assert!(!again_done.report_owned);
     assert!(again_done.already_reported);
     assert!(
-        f.state.store.input_path(&again).exists(),
+        f.state.store.paths().input_path(&again).exists(),
         "the second copy stays in its job, on the job's time limit"
     );
     assert_eq!(report_dirs(&f), [code]);
@@ -510,7 +504,7 @@ async fn a_report_that_cannot_be_made_leaves_a_plain_failure() {
     assert_eq!(failed.report_code, None);
     assert!(!failed.report_owned);
     assert!(!failed.already_reported);
-    assert!(f.state.store.input_path(&job).exists());
+    assert!(f.state.store.paths().input_path(&job).exists());
     assert_eq!(tally(&f), (1, 0, 0));
 }
 
@@ -553,8 +547,8 @@ async fn a_file_that_cannot_be_hashed_counts_as_a_file_of_its_own() {
                 &f.state.pairs,
             )
             .unwrap();
-        std::fs::create_dir(f.state.store.input_path(&job)).unwrap();
-        f.state.store.mark_uploaded(&job.id);
+        std::fs::create_dir(f.state.store.paths().input_path(&job)).unwrap();
+        f.state.store.uploads().mark_uploaded(&job.id);
         jobs.push(job);
     }
     // The first check cannot read it either: nothing is counted until the user confirms it opens in Revit.
@@ -563,7 +557,7 @@ async fn a_file_that_cannot_be_hashed_counts_as_a_file_of_its_own() {
     }
     assert_eq!(tally(&f), (0, 0, 0));
     for job in &jobs {
-        f.state.store.confirm(&job.id).unwrap();
+        f.state.store.registry().confirm(&job.id).unwrap();
     }
     for job in &jobs {
         let failed = wait_terminal(&f, &job.id).await;
@@ -752,14 +746,14 @@ async fn an_unreadable_file_is_not_converted_kept_or_counted() {
     assert!(waiting.incomplete);
     assert!(waiting.error.is_none() && waiting.report_code.is_none());
     // No conversion ran: no output, no log, the input is still there.
-    assert!(f.state.store.input_path(&job).is_file());
-    assert!(!f.state.store.output_path(&job).exists());
-    assert!(!f.state.store.log_path(&job).exists());
+    assert!(f.state.store.paths().input_path(&job).is_file());
+    assert!(!f.state.store.paths().output_path(&job).exists());
+    assert!(!f.state.store.paths().log_path(&job).exists());
     assert!(report_dirs(&f).is_empty());
     assert_eq!(tally(&f), (0, 0, 0));
 
     // Confirmed: converted without the check, and the failure is kept and counted as usual.
-    f.state.store.confirm(&job.id).unwrap();
+    f.state.store.registry().confirm(&job.id).unwrap();
     let failed = wait_terminal(&f, &job.id).await;
     assert_eq!(failed.state, JobState::Failed);
     assert_eq!(failed.error.unwrap().kind, ErrorKind::Corrupt);

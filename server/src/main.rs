@@ -1,3 +1,4 @@
+use anyhow::Context;
 use revit_downgrade_server::cleanup::{spawn_cleanup, wipe_jobs_dir};
 use revit_downgrade_server::clock::{Clock, SystemClock};
 use revit_downgrade_server::config::Config;
@@ -29,9 +30,52 @@ async fn main() {
 }
 
 async fn run() -> anyhow::Result<()> {
-    use anyhow::Context;
     let config = Config::from_env()?;
+    let (state, listen) = build_app_state(config).await?;
+    let store = state.store.clone();
+    let listener = bind_listener(listen).await?;
 
+    let stopping = CancellationToken::new();
+    spawn_shutdown_listener(stopping.clone(), store.clone());
+    serve_with_grace(listener, state, stopping).await?;
+    wait_for_cancelled_workers(&store).await;
+    tracing::info!("stopped");
+    Ok(())
+}
+
+async fn bind_listener(listen: SocketAddr) -> anyhow::Result<tokio::net::TcpListener> {
+    let listener = tokio::net::TcpListener::bind(listen)
+        .await
+        .with_context(|| format!("could not listen on {listen}"))?;
+    tracing::info!(%listen, "listening");
+    Ok(listener)
+}
+
+async fn serve_with_grace(
+    listener: tokio::net::TcpListener,
+    state: AppState,
+    stopping: CancellationToken,
+) -> anyhow::Result<()> {
+    let server = axum::serve(
+        listener,
+        app(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(stopping.clone().cancelled_owned());
+    tokio::select! {
+        r = server => r?,
+        () = wait_connection_grace(&stopping) => {
+            tracing::warn!("open connections did not finish in time");
+        }
+    }
+    Ok(())
+}
+
+async fn wait_connection_grace(stopping: &CancellationToken) {
+    stopping.cancelled().await;
+    tokio::time::sleep(CONNECTION_GRACE).await;
+}
+
+async fn build_app_state(config: Config) -> anyhow::Result<(AppState, SocketAddr)> {
     // Jobs never survive a restart: start from an empty jobs directory.
     wipe_jobs_dir(&config.data).context("could not reset the jobs directory")?;
     std::fs::create_dir_all(config.data.join("reports"))
@@ -44,7 +88,6 @@ async fn run() -> anyhow::Result<()> {
     tracing::info!(pairs = pairs.len(), "engine ready");
 
     let clock = Arc::new(SystemClock);
-    // Usage statistics live outside the jobs and reports directories, so no cleanup touches them.
     let build = engine_build(&config.engine);
     let stats =
         Arc::new(Stats::open(config.data.join("stats"), clock.now()).with_engine_build(build));
@@ -55,7 +98,6 @@ async fn run() -> anyhow::Result<()> {
     let desktop_reports = Arc::new(DesktopReportStore::new(
         config.data.join("desktop-reports-staging"),
     ));
-    // Outside the jobs and reports directories too: it outlives both.
     let errors = Arc::new(ErrorLog::new(config.data.join("errors")));
     let engine_version = Arc::new(engine.version().await);
     spawn_workers(
@@ -78,7 +120,7 @@ async fn run() -> anyhow::Result<()> {
 
     let listen = config.listen;
     let state = AppState {
-        store: store.clone(),
+        store,
         engine,
         config: Arc::new(config),
         pairs: Arc::new(pairs),
@@ -89,41 +131,23 @@ async fn run() -> anyhow::Result<()> {
         errors,
         engine_version,
     };
-    let listener = tokio::net::TcpListener::bind(listen)
-        .await
-        .with_context(|| format!("could not listen on {listen}"))?;
-    tracing::info!(%listen, "listening");
+    Ok((state, listen))
+}
 
-    let stopping = CancellationToken::new();
-    {
-        let (stopping, store) = (stopping.clone(), store.clone());
-        tokio::spawn(async move {
-            stop_signal().await;
-            tracing::info!("stopping: cancelling unfinished jobs");
-            // Running engines are killed through their jobs' cancel tokens.
-            store.cancel_all();
-            stopping.cancel();
-        });
-    }
-    let server = axum::serve(
-        listener,
-        app(state).into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(stopping.clone().cancelled_owned());
-    tokio::select! {
-        r = server => r?,
-        () = async {
-            stopping.cancelled().await;
-            tokio::time::sleep(CONNECTION_GRACE).await;
-        } => tracing::warn!("open connections did not finish in time"),
-    }
+fn spawn_shutdown_listener(stopping: CancellationToken, store: Arc<JobStore>) {
+    tokio::spawn(async move {
+        stop_signal().await;
+        tracing::info!("stopping: cancelling unfinished jobs");
+        store.lifecycle().cancel_all();
+        stopping.cancel();
+    });
+}
 
+async fn wait_for_cancelled_workers(store: &JobStore) {
     let deadline = tokio::time::Instant::now() + WORKER_GRACE;
-    while store.has_cancelled_running() && tokio::time::Instant::now() < deadline {
+    while store.lifecycle().has_cancelled_running() && tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    tracing::info!("stopped");
-    Ok(())
 }
 
 /// Resolves on Ctrl-C, or on SIGTERM on Unix (what `docker stop` sends).

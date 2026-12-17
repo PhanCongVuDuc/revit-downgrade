@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 mod common;
 
 use common::{process_alive, stub_path, wait_for_pid, write_marker};
